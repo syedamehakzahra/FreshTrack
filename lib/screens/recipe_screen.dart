@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/food_item.dart';
 import '../models/recipe.dart';
 import '../services/food_service.dart';
@@ -33,6 +34,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
   bool _loading = false;
   String? _error;
   String? _selectedIngredient;
+  int _requestToken = 0;
 
   @override
   void initState() {
@@ -40,11 +42,11 @@ class _RecipeScreenState extends State<RecipeScreen> {
     _recipeService = widget.recipeService ?? RecipeService();
     _foodService = FoodService(userId: widget.userId);
     _itemsStream = widget.itemsStream ?? _foodService.streamItems();
-    final initial = widget.initialIngredient?.trim();
-    if (initial != null && initial.isNotEmpty) {
-      _filterByIngredient(initial, isInitial: true);
+    final initial = widget.initialIngredient?.trim() ?? '';
+    if (initial.isNotEmpty) {
+      _filterByIngredient(initial, syncStateOnly: true);
     } else {
-      _loadInitialRecipes(isInitial: true);
+      _loadInitialRecipes(syncStateOnly: true);
     }
   }
 
@@ -59,26 +61,58 @@ class _RecipeScreenState extends State<RecipeScreen> {
       _foodService = FoodService(userId: widget.userId);
       _itemsStream = widget.itemsStream ?? _foodService.streamItems();
     }
-    final nextIngredient = widget.initialIngredient?.trim();
-    if (oldWidget.initialIngredient != widget.initialIngredient &&
-        nextIngredient != null &&
-        nextIngredient.isNotEmpty) {
-      _filterByIngredient(nextIngredient, isInitial: true);
+    final prevInitial = oldWidget.initialIngredient?.trim() ?? '';
+    final nextInitial = widget.initialIngredient?.trim() ?? '';
+    if (prevInitial != nextInitial) {
+      if (nextInitial.isNotEmpty) {
+        _filterByIngredient(nextInitial, syncStateOnly: true);
+      } else {
+        _searchController.clear();
+        _loadInitialRecipes(syncStateOnly: true, clearSelectedIngredient: true);
+      }
     }
   }
 
   @override
   void dispose() {
+    _requestToken++;
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadInitialRecipes({bool isInitial = false}) async {
-    if (isInitial) {
+  Future<void> _clearFilterAndReload() {
+    _searchController.clear();
+    return _loadInitialRecipes(clearSelectedIngredient: true);
+  }
+
+  Future<void> _retryLastRequest() {
+    final selected = _selectedIngredient;
+    if (selected != null && selected.isNotEmpty) {
+      return _filterByIngredient(selected);
+    }
+    final query = _searchController.text.trim();
+    if (query.isNotEmpty) {
+      return _search(query);
+    }
+    return _loadInitialRecipes();
+  }
+
+  Future<void> _loadInitialRecipes({
+    bool syncStateOnly = false,
+    bool clearSelectedIngredient = false,
+  }) async {
+    final requestToken = ++_requestToken;
+    if (syncStateOnly) {
+      if (clearSelectedIngredient) {
+        _selectedIngredient = null;
+      }
       _loading = true;
       _error = null;
     } else {
       setState(() {
+        if (clearSelectedIngredient) {
+          _selectedIngredient = null;
+        }
         _loading = true;
         _error = null;
       });
@@ -86,19 +120,17 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
     try {
       final results = await _recipeService.getRandomRecipes(count: 6);
-      if (mounted) {
-        setState(() {
-          _recipes = results;
-          _loading = false;
-        });
-      }
+      if (!mounted || requestToken != _requestToken) return;
+      setState(() {
+        _recipes = results;
+        _loading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Could not load recipes. Check internet connection.';
-          _loading = false;
-        });
-      }
+      if (!mounted || requestToken != _requestToken) return;
+      setState(() {
+        _error = 'Could not load recipes. Check internet connection.';
+        _loading = false;
+      });
     }
   }
 
@@ -106,6 +138,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
     final text = query.trim();
     if (text.isEmpty) return;
 
+    final requestToken = ++_requestToken;
     setState(() {
       _loading = true;
       _error = null;
@@ -114,55 +147,57 @@ class _RecipeScreenState extends State<RecipeScreen> {
 
     try {
       final results = await _recipeService.searchRecipes(text);
-      if (mounted) {
-        setState(() {
-          _recipes = results;
-          _loading = false;
-        });
-      }
+      if (!mounted || requestToken != _requestToken) return;
+      setState(() {
+        _recipes = results;
+        _loading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Search failed: $e';
-          _loading = false;
-        });
-      }
+      if (!mounted || requestToken != _requestToken) return;
+      setState(() {
+        _error = 'Search failed: $e';
+        _loading = false;
+      });
     }
   }
 
   Future<void> _filterByIngredient(
     String ingredient, {
-    bool isInitial = false,
+    bool syncStateOnly = false,
   }) async {
-    if (isInitial) {
+    final cleaned = ingredient.trim();
+    if (cleaned.isEmpty) {
+      return _clearFilterAndReload();
+    }
+
+    final requestToken = ++_requestToken;
+    if (syncStateOnly) {
       _loading = true;
       _error = null;
-      _selectedIngredient = ingredient;
-      _searchController.text = ingredient;
+      _selectedIngredient = cleaned;
+      _searchController.text = cleaned;
     } else {
       setState(() {
         _loading = true;
         _error = null;
-        _selectedIngredient = ingredient;
-        _searchController.text = ingredient;
+        _selectedIngredient = cleaned;
+        _searchController.text = cleaned;
       });
     }
 
     try {
-      final results = await _recipeService.getRecipesByIngredient(ingredient);
-      if (mounted) {
-        setState(() {
-          _recipes = results;
-          _loading = false;
-        });
-      }
+      final results = await _recipeService.getRecipesByIngredient(cleaned);
+      if (!mounted || requestToken != _requestToken) return;
+      setState(() {
+        _recipes = results;
+        _loading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Could not find recipes for "$ingredient".';
-          _loading = false;
-        });
-      }
+      if (!mounted || requestToken != _requestToken) return;
+      setState(() {
+        _error = 'Could not find recipes for "$cleaned".';
+        _loading = false;
+      });
     }
   }
 
@@ -172,9 +207,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
     final colorScheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Discover Recipes'),
-      ),
+      appBar: AppBar(title: const Text('Discover Recipes')),
       body: Column(
         children: [
           // Search Bar
@@ -188,11 +221,7 @@ class _RecipeScreenState extends State<RecipeScreen> {
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _selectedIngredient = null);
-                          _loadInitialRecipes();
-                        },
+                        onPressed: _clearFilterAndReload,
                       )
                     : null,
                 border: OutlineInputBorder(
@@ -233,7 +262,8 @@ class _RecipeScreenState extends State<RecipeScreen> {
                   itemCount: ingredientNames.length,
                   itemBuilder: (context, index) {
                     final ingredient = ingredientNames[index];
-                    final isSelected = _selectedIngredient != null &&
+                    final isSelected =
+                        _selectedIngredient != null &&
                         FoodItem.normalizeName(_selectedIngredient!) ==
                             FoodItem.normalizeName(ingredient);
                     return Padding(
@@ -242,7 +272,13 @@ class _RecipeScreenState extends State<RecipeScreen> {
                         avatar: const Icon(Icons.restaurant_menu, size: 16),
                         label: Text(ingredient),
                         selected: isSelected,
-                        onSelected: (_) => _filterByIngredient(ingredient),
+                        onSelected: (selected) {
+                          if (!selected || isSelected) {
+                            _clearFilterAndReload();
+                          } else {
+                            _filterByIngredient(ingredient);
+                          }
+                        },
                       ),
                     );
                   },
@@ -257,127 +293,124 @@ class _RecipeScreenState extends State<RecipeScreen> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline,
+                            size: 48,
+                            color: colorScheme.error,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(_error!, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          FilledButton.tonal(
+                            onPressed: _retryLastRequest,
+                            child: const Text('Try Again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : _recipes.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No recipes found.\nTry searching another ingredient!',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.82,
+                        ),
+                    itemCount: _recipes.length,
+                    itemBuilder: (context, index) {
+                      final recipe = _recipes[index];
+                      return InkWell(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RecipeDetailScreen(recipe: recipe),
+                          ),
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        child: Card(
+                          elevation: 2,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          clipBehavior: Clip.antiAlias,
                           child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.error_outline,
-                                  size: 48, color: colorScheme.error),
-                              const SizedBox(height: 8),
-                              Text(_error!, textAlign: TextAlign.center),
-                              const SizedBox(height: 12),
-                              FilledButton.tonal(
-                                onPressed: _loadInitialRecipes,
-                                child: const Text('Try Again'),
+                              Expanded(
+                                child: recipe.thumbnail.isNotEmpty
+                                    ? Image.network(
+                                        recipe.thumbnail,
+                                        width: double.infinity,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => Container(
+                                          color: colorScheme.surfaceVariant,
+                                          child: const Center(
+                                            child: Icon(
+                                              Icons.restaurant,
+                                              size: 40,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    : Container(
+                                        color: colorScheme.surfaceVariant,
+                                        child: const Center(
+                                          child: Icon(
+                                            Icons.restaurant,
+                                            size: 40,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      recipe.title,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    if (recipe.category.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        recipe.category,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: colorScheme.outline,
+                                            ),
+                                        maxLines: 1,
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      )
-                    : _recipes.isEmpty
-                        ? const Center(
-                            child: Text(
-                              'No recipes found.\nTry searching another ingredient!',
-                              textAlign: TextAlign.center,
-                            ),
-                          )
-                        : GridView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 0.82,
-                            ),
-                            itemCount: _recipes.length,
-                            itemBuilder: (context, index) {
-                              final recipe = _recipes[index];
-                              return InkWell(
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        RecipeDetailScreen(recipe: recipe),
-                                  ),
-                                ),
-                                borderRadius: BorderRadius.circular(16),
-                                child: Card(
-                                  elevation: 2,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: recipe.thumbnail.isNotEmpty
-                                            ? Image.network(
-                                                recipe.thumbnail,
-                                                width: double.infinity,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) =>
-                                                    Container(
-                                                  color: colorScheme
-                                                      .surfaceVariant,
-                                                  child: const Center(
-                                                    child: Icon(
-                                                        Icons.restaurant,
-                                                        size: 40),
-                                                  ),
-                                                ),
-                                              )
-                                            : Container(
-                                                color: colorScheme
-                                                    .surfaceVariant,
-                                                child: const Center(
-                                                  child: Icon(
-                                                      Icons.restaurant,
-                                                      size: 40),
-                                                ),
-                                              ),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.all(10),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              recipe.title,
-                                              style: theme
-                                                  .textTheme.bodyMedium
-                                                  ?.copyWith(
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            if (recipe.category.isNotEmpty) ...[
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                recipe.category,
-                                                style: theme
-                                                    .textTheme.bodySmall
-                                                    ?.copyWith(
-                                                  color: colorScheme.outline,
-                                                ),
-                                                maxLines: 1,
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                      );
+                    },
+                  ),
           ),
         ],
       ),
