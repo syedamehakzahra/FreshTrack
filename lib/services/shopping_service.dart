@@ -1,20 +1,19 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/food_item.dart';
 import '../models/shopping_item.dart';
 import '../models/waste_log.dart';
 import '../utils/price_formatter.dart';
+import 'notification_service.dart';
 import 'pantry_store.dart';
 
 class ShoppingAddResult {
   final ShoppingItem item;
   final bool merged;
 
-  const ShoppingAddResult({
-    required this.item,
-    required this.merged,
-  });
+  const ShoppingAddResult({required this.item, required this.merged});
 }
 
 class RestockResult {
@@ -93,8 +92,14 @@ class ShoppingService {
 
   final String? userId;
   final PantryStore? _storeOverride;
+  final NotificationService _notifications;
 
-  ShoppingService({this.userId, PantryStore? store}) : _storeOverride = store;
+  ShoppingService({
+    this.userId,
+    PantryStore? store,
+    NotificationService? notifications,
+  }) : _storeOverride = store,
+       _notifications = notifications ?? NotificationService.instance;
 
   PantryStore get _store => _storeOverride ?? FirestorePantryStore();
 
@@ -269,8 +274,9 @@ class ShoppingService {
           name: entry.resolvedName,
           category: entry.resolvedCategory,
           quantity: entry.quantity,
-          storageLocation:
-              FoodItem.normalizeStorageLocation(entry.storageLocation),
+          storageLocation: FoodItem.normalizeStorageLocation(
+            entry.storageLocation,
+          ),
           expiryDate: normalizedExpiry,
           totalPrice: normalizedPrice,
         ),
@@ -290,8 +296,9 @@ class ShoppingService {
   }) {
     final targetName = ShoppingItem.normalizeName(entry.resolvedName);
     final targetCategory = entry.resolvedCategory;
-    final targetLocation =
-        FoodItem.normalizeStorageLocation(entry.storageLocation);
+    final targetLocation = FoodItem.normalizeStorageLocation(
+      entry.storageLocation,
+    );
     final targetHasPrice = normalizeOptionalPrice(entry.totalPrice) != null;
 
     for (final existing in pantryItems) {
@@ -349,8 +356,9 @@ class ShoppingService {
 
     final timestamp = now ?? DateTime.now();
     final normalizedCategory = FoodItem.normalizeCategory(category);
-    final normalizedLocation =
-        FoodItem.normalizeStorageLocation(storageLocation);
+    final normalizedLocation = FoodItem.normalizeStorageLocation(
+      storageLocation,
+    );
 
     if (existing == null) {
       final created = ShoppingItem(
@@ -410,10 +418,13 @@ class ShoppingService {
     final deterministicRef = col.doc(deterministicId);
 
     // Fallback check for any legacy document created without deterministic ID.
-    final legacyMatches =
-        await col.where('normalizedName', isEqualTo: normalized).limit(1).get();
-    final targetRef =
-        legacyMatches.docs.isNotEmpty ? legacyMatches.docs.first.reference : deterministicRef;
+    final legacyMatches = await col
+        .where('normalizedName', isEqualTo: normalized)
+        .limit(1)
+        .get();
+    final targetRef = legacyMatches.docs.isNotEmpty
+        ? legacyMatches.docs.first.reference
+        : deterministicRef;
 
     final db = FirebaseFirestore.instance;
     return db.runTransaction<ShoppingAddResult>((transaction) async {
@@ -473,10 +484,13 @@ class ShoppingService {
 
     final deterministicId = ShoppingItem.docIdForName(cleaned);
     final deterministicRef = col.doc(deterministicId);
-    final legacyMatches =
-        await col.where('normalizedName', isEqualTo: normalized).limit(1).get();
-    final candidateTarget =
-        legacyMatches.docs.isNotEmpty ? legacyMatches.docs.first.reference : deterministicRef;
+    final legacyMatches = await col
+        .where('normalizedName', isEqualTo: normalized)
+        .limit(1)
+        .get();
+    final candidateTarget = legacyMatches.docs.isNotEmpty
+        ? legacyMatches.docs.first.reference
+        : deterministicRef;
 
     final db = FirebaseFirestore.instance;
     return db.runTransaction<ShoppingAddResult>((transaction) async {
@@ -628,148 +642,158 @@ class ShoppingService {
     for (var chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
       final chunk = chunks[chunkIndex];
       try {
-        final chunkOutcome =
-            await activeStore.runTransaction<_RestockChunkOutcome>(
-                uid, (tx) async {
-          // Phase 1A: Re-read all Shopping List docs in this chunk inside tx.
-          final existingShoppingIds = <String>{};
-          for (final entry in chunk) {
-            final shopSnap = await tx.getShoppingDoc(entry.shoppingItem.id);
-            if (shopSnap.exists) {
-              existingShoppingIds.add(entry.shoppingItem.id);
-            }
-          }
-
-          // Phase 1B: Collect all deterministic canonical + matching legacy Pantry IDs.
-          final knownPantrySnapshot = activePantryById.values.toList();
-          final pantryIdsToRead = <String>{};
-          final entryCanonicalIds = <String, String>{};
-          final entryLegacyIds = <String, String?>{};
-
-          for (final entry in chunk) {
-            if (!existingShoppingIds.contains(entry.shoppingItem.id)) continue;
-
-            final canonicalId = FoodItem.batchDocId(
-              name: entry.resolvedName,
-              category: entry.resolvedCategory,
-              storageLocation: entry.storageLocation,
-              expiryDate: entry.expiryDate,
-              totalPrice: entry.totalPrice,
-            );
-            entryCanonicalIds[entry.shoppingItem.id] = canonicalId;
-            pantryIdsToRead.add(canonicalId);
-
-            final legacyMatch = findMatchingPantryItem(
-              pantryItems: knownPantrySnapshot,
-              entry: entry,
-            );
-            final legacyId = (legacyMatch != null &&
-                    legacyMatch.id.isNotEmpty &&
-                    legacyMatch.id != canonicalId)
-                ? legacyMatch.id
-                : null;
-            entryLegacyIds[entry.shoppingItem.id] = legacyId;
-            if (legacyId != null) {
-              pantryIdsToRead.add(legacyId);
-            }
-          }
-
-          // Phase 1C: Read every candidate Pantry doc live inside transaction.
-          final livePantryById = <String, FoodItem>{};
-          for (final pantryId in pantryIdsToRead) {
-            final snap = await tx.getPantryDoc(pantryId);
-            if (snap.exists && snap.data != null) {
-              livePantryById[pantryId] = FoodItem.fromMap(pantryId, snap.data!);
-            }
-          }
-
-          // Phase 2: Build merged/created Pantry docs & delete Shopping List docs.
-          final workingPantryList = List<FoodItem>.from(knownPantrySnapshot);
-          for (final pantryId in pantryIdsToRead) {
-            workingPantryList.removeWhere((item) => item.id == pantryId);
-            final liveDoc = livePantryById[pantryId];
-            if (liveDoc != null) {
-              workingPantryList.add(liveDoc);
-            }
-          }
-
-          final dirtyPantryDocs = <String, FoodItem>{};
-          final createdInChunk = <String>{};
-          final mergedExistingInChunk = <String>{};
-          final shoppingIdsToDelete = <String>[];
-
-          for (final entry in chunk) {
-            if (!existingShoppingIds.contains(entry.shoppingItem.id)) continue;
-
-            final canonicalId = entryCanonicalIds[entry.shoppingItem.id]!;
-            final legacyId = entryLegacyIds[entry.shoppingItem.id];
-
-            FoodItem? targetExisting = livePantryById[canonicalId];
-            if (targetExisting == null && legacyId != null) {
-              targetExisting = livePantryById[legacyId];
-            }
-            targetExisting ??= findMatchingPantryItem(
-              pantryItems: workingPantryList,
-              entry: entry,
-            );
-
-            if (targetExisting != null && targetExisting.id.isNotEmpty) {
-              final merged = buildMergedPantryItem(
-                existing: targetExisting,
-                entry: entry,
-              );
-              livePantryById[merged.id] = merged;
-              dirtyPantryDocs[merged.id] = merged;
-              workingPantryList.removeWhere((item) => item.id == merged.id);
-              workingPantryList.add(merged);
-
-              if (!createdInChunk.contains(merged.id)) {
-                mergedExistingInChunk.add(merged.id);
+        final chunkOutcome = await activeStore
+            .runTransaction<_RestockChunkOutcome>(uid, (tx) async {
+              // Phase 1A: Re-read all Shopping List docs in this chunk inside tx.
+              final existingShoppingIds = <String>{};
+              for (final entry in chunk) {
+                final shopSnap = await tx.getShoppingDoc(entry.shoppingItem.id);
+                if (shopSnap.exists) {
+                  existingShoppingIds.add(entry.shoppingItem.id);
+                }
               }
-            } else {
-              final newFood = FoodItem.buildForSave(
-                name: entry.resolvedName,
-                category: entry.resolvedCategory,
-                storageLocation: entry.storageLocation,
-                quantity: entry.quantity,
-                totalPrice: entry.totalPrice,
-                expiryDate: entry.expiryDate,
+
+              // Phase 1B: Collect all deterministic canonical + matching legacy Pantry IDs.
+              final knownPantrySnapshot = activePantryById.values.toList();
+              final pantryIdsToRead = <String>{};
+              final entryCanonicalIds = <String, String>{};
+              final entryLegacyIds = <String, String?>{};
+
+              for (final entry in chunk) {
+                if (!existingShoppingIds.contains(entry.shoppingItem.id)) {
+                  continue;
+                }
+
+                final canonicalId = FoodItem.batchDocId(
+                  name: entry.resolvedName,
+                  category: entry.resolvedCategory,
+                  storageLocation: entry.storageLocation,
+                  expiryDate: entry.expiryDate,
+                  totalPrice: entry.totalPrice,
+                );
+                entryCanonicalIds[entry.shoppingItem.id] = canonicalId;
+                pantryIdsToRead.add(canonicalId);
+
+                final legacyMatch = findMatchingPantryItem(
+                  pantryItems: knownPantrySnapshot,
+                  entry: entry,
+                );
+                final legacyId =
+                    (legacyMatch != null &&
+                        legacyMatch.id.isNotEmpty &&
+                        legacyMatch.id != canonicalId)
+                    ? legacyMatch.id
+                    : null;
+                entryLegacyIds[entry.shoppingItem.id] = legacyId;
+                if (legacyId != null) {
+                  pantryIdsToRead.add(legacyId);
+                }
+              }
+
+              // Phase 1C: Read every candidate Pantry doc live inside transaction.
+              final livePantryById = <String, FoodItem>{};
+              for (final pantryId in pantryIdsToRead) {
+                final snap = await tx.getPantryDoc(pantryId);
+                if (snap.exists && snap.data != null) {
+                  livePantryById[pantryId] = FoodItem.fromMap(
+                    pantryId,
+                    snap.data!,
+                  );
+                }
+              }
+
+              // Phase 2: Build merged/created Pantry docs & delete Shopping List docs.
+              final workingPantryList = List<FoodItem>.from(
+                knownPantrySnapshot,
               );
-              final createdFood = FoodItem(
-                id: canonicalId,
-                name: newFood.name,
-                category: newFood.category,
-                storageLocation: newFood.storageLocation,
-                quantity: newFood.quantity,
-                originalQuantity: newFood.effectiveOriginalQuantity,
-                totalPrice: newFood.totalPrice,
-                expiryDate: newFood.expiryDate,
+              for (final pantryId in pantryIdsToRead) {
+                workingPantryList.removeWhere((item) => item.id == pantryId);
+                final liveDoc = livePantryById[pantryId];
+                if (liveDoc != null) {
+                  workingPantryList.add(liveDoc);
+                }
+              }
+
+              final dirtyPantryDocs = <String, FoodItem>{};
+              final createdInChunk = <String>{};
+              final mergedExistingInChunk = <String>{};
+              final shoppingIdsToDelete = <String>[];
+
+              for (final entry in chunk) {
+                if (!existingShoppingIds.contains(entry.shoppingItem.id)) {
+                  continue;
+                }
+
+                final canonicalId = entryCanonicalIds[entry.shoppingItem.id]!;
+                final legacyId = entryLegacyIds[entry.shoppingItem.id];
+
+                FoodItem? targetExisting = livePantryById[canonicalId];
+                if (targetExisting == null && legacyId != null) {
+                  targetExisting = livePantryById[legacyId];
+                }
+                targetExisting ??= findMatchingPantryItem(
+                  pantryItems: workingPantryList,
+                  entry: entry,
+                );
+
+                if (targetExisting != null && targetExisting.id.isNotEmpty) {
+                  final merged = buildMergedPantryItem(
+                    existing: targetExisting,
+                    entry: entry,
+                  );
+                  livePantryById[merged.id] = merged;
+                  dirtyPantryDocs[merged.id] = merged;
+                  workingPantryList.removeWhere((item) => item.id == merged.id);
+                  workingPantryList.add(merged);
+
+                  if (!createdInChunk.contains(merged.id)) {
+                    mergedExistingInChunk.add(merged.id);
+                  }
+                } else {
+                  final newFood = FoodItem.buildForSave(
+                    name: entry.resolvedName,
+                    category: entry.resolvedCategory,
+                    storageLocation: entry.storageLocation,
+                    quantity: entry.quantity,
+                    totalPrice: entry.totalPrice,
+                    expiryDate: entry.expiryDate,
+                  );
+                  final createdFood = FoodItem(
+                    id: canonicalId,
+                    name: newFood.name,
+                    category: newFood.category,
+                    storageLocation: newFood.storageLocation,
+                    quantity: newFood.quantity,
+                    originalQuantity: newFood.effectiveOriginalQuantity,
+                    totalPrice: newFood.totalPrice,
+                    expiryDate: newFood.expiryDate,
+                  );
+                  livePantryById[canonicalId] = createdFood;
+                  dirtyPantryDocs[canonicalId] = createdFood;
+                  workingPantryList.add(createdFood);
+                  createdInChunk.add(canonicalId);
+                }
+
+                shoppingIdsToDelete.add(entry.shoppingItem.id);
+              }
+
+              for (final pantryWrite in dirtyPantryDocs.entries) {
+                tx.setPantryDoc(pantryWrite.key, pantryWrite.value.toMap());
+              }
+              for (final shopId in shoppingIdsToDelete) {
+                tx.deleteShoppingDoc(shopId);
+              }
+
+              return _RestockChunkOutcome(
+                restockedCount: shoppingIdsToDelete.length,
+                createdIds: createdInChunk,
+                mergedIds: mergedExistingInChunk,
+                completedShoppingIds: chunk
+                    .map((e) => e.shoppingItem.id)
+                    .toList(),
+                dirtyPantryDocs: dirtyPantryDocs,
               );
-              livePantryById[canonicalId] = createdFood;
-              dirtyPantryDocs[canonicalId] = createdFood;
-              workingPantryList.add(createdFood);
-              createdInChunk.add(canonicalId);
-            }
-
-            shoppingIdsToDelete.add(entry.shoppingItem.id);
-          }
-
-          for (final pantryWrite in dirtyPantryDocs.entries) {
-            tx.setPantryDoc(pantryWrite.key, pantryWrite.value.toMap());
-          }
-          for (final shopId in shoppingIdsToDelete) {
-            tx.deleteShoppingDoc(shopId);
-          }
-
-          return _RestockChunkOutcome(
-            restockedCount: shoppingIdsToDelete.length,
-            createdIds: createdInChunk,
-            mergedIds: mergedExistingInChunk,
-            completedShoppingIds:
-                chunk.map((e) => e.shoppingItem.id).toList(),
-            dirtyPantryDocs: dirtyPantryDocs,
-          );
-        });
+            });
 
         chunksSucceeded++;
         cumulativeRestocked += chunkOutcome.restockedCount;
@@ -784,6 +808,15 @@ class ShoppingService {
         }
         completedShoppingIds.addAll(chunkOutcome.completedShoppingIds);
         activePantryById.addAll(chunkOutcome.dirtyPantryDocs);
+        for (final restockedItem in chunkOutcome.dirtyPantryDocs.values) {
+          try {
+            await _notifications.scheduleItemReminders(restockedItem);
+          } catch (e, st) {
+            debugPrint(
+              '[ShoppingService] Notification sync failed after restock(${restockedItem.id}): $e\n$st',
+            );
+          }
+        }
       } catch (e) {
         if (chunksSucceeded == 0) {
           rethrow;
@@ -797,8 +830,7 @@ class ShoppingService {
             mergedPantryCount: mergedPantryIds.length,
             createdPantryCount: createdPantryIds.length,
           ),
-          completedShoppingIds:
-              List<String>.unmodifiable(completedShoppingIds),
+          completedShoppingIds: List<String>.unmodifiable(completedShoppingIds),
           remainingEntries: List<RestockEntry>.unmodifiable(remainingEntries),
           cause: e,
         );

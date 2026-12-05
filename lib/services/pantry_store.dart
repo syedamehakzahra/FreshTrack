@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/food_item.dart';
 
 class PantryDocSnapshot {
@@ -6,19 +7,18 @@ class PantryDocSnapshot {
   final bool exists;
   final Map<String, dynamic>? data;
 
-  const PantryDocSnapshot({
-    required this.id,
-    required this.exists,
-    this.data,
-  });
+  const PantryDocSnapshot({required this.id, required this.exists, this.data});
 }
 
 abstract class PantryTransactionContext {
   Future<PantryDocSnapshot> getPantryDoc(String docId);
   Future<PantryDocSnapshot> getShoppingDoc(String docId);
+  Future<PantryDocSnapshot> getWasteDoc(String docId);
   void setPantryDoc(String docId, Map<String, dynamic> data);
+  void setWasteDoc(String docId, Map<String, dynamic> data);
   void deletePantryDoc(String docId);
   void deleteShoppingDoc(String docId);
+  void deleteWasteDoc(String docId);
 }
 
 /// Minimal persistence & transaction boundary used by [FoodService] and
@@ -37,7 +37,7 @@ class FirestorePantryStore implements PantryStore {
   final FirebaseFirestore _firestore;
 
   FirestorePantryStore({FirebaseFirestore? firestore})
-      : _firestore = firestore ?? FirebaseFirestore.instance;
+    : _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
   Future<List<FoodItem>> fetchPantryItems(String uid) async {
@@ -79,8 +79,17 @@ class _FirestoreTransactionContext implements PantryTransactionContext {
 
   @override
   Future<PantryDocSnapshot> getShoppingDoc(String docId) async {
-    final snap =
-        await _tx.get(_userDoc.collection('shopping_list').doc(docId));
+    final snap = await _tx.get(_userDoc.collection('shopping_list').doc(docId));
+    return PantryDocSnapshot(
+      id: snap.id,
+      exists: snap.exists,
+      data: snap.data(),
+    );
+  }
+
+  @override
+  Future<PantryDocSnapshot> getWasteDoc(String docId) async {
+    final snap = await _tx.get(_userDoc.collection('waste_logs').doc(docId));
     return PantryDocSnapshot(
       id: snap.id,
       exists: snap.exists,
@@ -94,6 +103,11 @@ class _FirestoreTransactionContext implements PantryTransactionContext {
   }
 
   @override
+  void setWasteDoc(String docId, Map<String, dynamic> data) {
+    _tx.set(_userDoc.collection('waste_logs').doc(docId), data);
+  }
+
+  @override
   void deletePantryDoc(String docId) {
     _tx.delete(_userDoc.collection('items').doc(docId));
   }
@@ -101,5 +115,10 @@ class _FirestoreTransactionContext implements PantryTransactionContext {
   @override
   void deleteShoppingDoc(String docId) {
     _tx.delete(_userDoc.collection('shopping_list').doc(docId));
+  }
+
+  @override
+  void deleteWasteDoc(String docId) {
+    _tx.delete(_userDoc.collection('waste_logs').doc(docId));
   }
 }

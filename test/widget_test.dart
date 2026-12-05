@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,9 +14,11 @@ import 'package:freshtrack/screens/home_screen.dart';
 import 'package:freshtrack/screens/main_navigation_screen.dart';
 import 'package:freshtrack/screens/recipe_screen.dart';
 import 'package:freshtrack/screens/shopping_screen.dart';
+import 'package:freshtrack/services/notification_service.dart';
 import 'package:freshtrack/services/recipe_service.dart';
 import 'package:freshtrack/services/shopping_service.dart';
 import 'package:freshtrack/utils/price_formatter.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 class _FailingShoppingService extends ShoppingService {
   _FailingShoppingService({super.userId});
@@ -1502,4 +1505,92 @@ void main() {
       },
     );
   });
+
+  group('HomeScreen Notification UI Tests', () {
+    testWidgets(
+      'AppBar Send test notification button dispatches alert, shows SnackBar feedback, and syncs empty pantry',
+      (tester) async {
+        final gateway = _WidgetTestNotificationGateway();
+        final notifications = NotificationService(
+          gateway: gateway,
+          timezoneNameProvider: () async => 'Asia/Karachi',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HomeScreen(
+              userId: 'uid_test',
+              itemsStream: Stream.value(const []),
+              notificationService: notifications,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byTooltip('Send test notification'), findsOneWidget);
+        await tester.tap(find.byTooltip('Send test notification'));
+        await tester.pumpAndSettle();
+
+        expect(gateway.shownCount, 1);
+        expect(find.textContaining('Test notification sent!'), findsOneWidget);
+
+        // Permission-denied path renders clear warning SnackBar.
+        gateway.enabled = false;
+        gateway.grantPermission = false;
+        await tester.tap(find.byTooltip('Send test notification'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Notifications are disabled'),
+          findsOneWidget,
+        );
+      },
+    );
+  });
+}
+
+class _WidgetTestNotificationGateway implements NotificationGateway {
+  bool enabled = true;
+  bool grantPermission = true;
+  int shownCount = 0;
+
+  @override
+  Future<bool?> areNotificationsEnabled() async => enabled;
+
+  @override
+  Future<void> cancel({required int id}) async {}
+
+  @override
+  Future<void> cancelAll() async {}
+
+  @override
+  Future<bool?> initialize() async => true;
+
+  @override
+  Future<List<PendingNotificationRequest>>
+  pendingNotificationRequests() async => const [];
+
+  @override
+  Future<bool?> requestNotificationsPermission() async {
+    enabled = grantPermission;
+    return grantPermission;
+  }
+
+  @override
+  Future<void> show({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+  }) async {
+    shownCount++;
+  }
+
+  @override
+  Future<void> zonedSchedule({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required String payload,
+  }) async {}
 }

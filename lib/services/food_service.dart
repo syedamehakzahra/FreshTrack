@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/food_item.dart';
 import '../models/waste_log.dart';
 import '../utils/price_formatter.dart';
+import 'notification_service.dart';
 import 'pantry_store.dart';
 
 class ItemActionResult {
@@ -12,6 +14,7 @@ class ItemActionResult {
   final int remainingQuantity;
   final bool deleted;
   final double? financialValue;
+  final String? wasteLogId;
 
   const ItemActionResult({
     required this.action,
@@ -19,17 +22,42 @@ class ItemActionResult {
     required this.remainingQuantity,
     required this.deleted,
     required this.financialValue,
+    this.wasteLogId,
   });
+}
+
+class PantryUndoContext {
+  final String undoId;
+  final String action; // 'consumed' | 'wasted' | 'deleted'
+  final FoodItem originalItem;
+  final int processedQuantity;
+  final String? wasteLogId;
+  final DateTime actionTimestamp;
+  bool isExecuted;
+
+  PantryUndoContext({
+    required this.undoId,
+    required this.action,
+    required this.originalItem,
+    required this.processedQuantity,
+    this.wasteLogId,
+    required this.actionTimestamp,
+    this.isExecuted = false,
+  });
+
+  bool isExpired(
+    DateTime now, {
+    Duration timeout = const Duration(seconds: 5),
+  }) {
+    return now.difference(actionTimestamp) > timeout;
+  }
 }
 
 class FoodUpdateResult {
   final FoodItem item;
   final bool merged;
 
-  const FoodUpdateResult({
-    required this.item,
-    required this.merged,
-  });
+  const FoodUpdateResult({required this.item, required this.merged});
 }
 
 class ActionTransitionPlan {
@@ -51,8 +79,14 @@ class ActionTransitionPlan {
 class FoodService {
   final String? userId;
   final PantryStore? _storeOverride;
+  final NotificationService _notifications;
 
-  FoodService({this.userId, PantryStore? store}) : _storeOverride = store;
+  FoodService({
+    this.userId,
+    PantryStore? store,
+    NotificationService? notifications,
+  }) : _storeOverride = store,
+       _notifications = notifications ?? NotificationService.instance;
 
   PantryStore get _store => _storeOverride ?? FirestorePantryStore();
 
@@ -135,8 +169,9 @@ class FoodService {
     final uid = _requireUid();
     final activeStore = _store;
     final normalizedCategory = FoodItem.normalizeCategory(item.category);
-    final normalizedLocation =
-        FoodItem.normalizeStorageLocation(item.storageLocation);
+    final normalizedLocation = FoodItem.normalizeStorageLocation(
+      item.storageLocation,
+    );
     final normalizedExpiry = FoodItem.normalizeDateOnly(item.expiryDate);
 
     final canonicalId = FoodItem.batchDocId(
@@ -159,11 +194,14 @@ class FoodService {
     );
     final legacyId = legacyMatch?.id;
 
-    await activeStore.runTransaction<void>(uid, (tx) async {
+    final savedItem = await activeStore.runTransaction<FoodItem>(uid, (
+      tx,
+    ) async {
       // Phase 1: Read canonical batch doc and any legacy matching doc inside tx.
       final canonicalSnap = await tx.getPantryDoc(canonicalId);
-      final legacySnap =
-          legacyId != null ? await tx.getPantryDoc(legacyId) : null;
+      final legacySnap = legacyId != null
+          ? await tx.getPantryDoc(legacyId)
+          : null;
 
       FoodItem? existingTarget;
       if (canonicalSnap.exists && canonicalSnap.data != null) {
@@ -184,8 +222,10 @@ class FoodService {
           addedQuantity: item.quantity,
           addedValue: item.remainingEstimatedValue,
           expiryDate: normalizedExpiry,
+          barcode: item.barcode,
         );
         tx.setPantryDoc(merged.id, merged.toMap());
+        return merged;
       } else {
         final created = FoodItem.buildForSave(
           name: cleanedName,
@@ -194,10 +234,31 @@ class FoodService {
           quantity: item.quantity,
           totalPrice: item.totalPrice,
           expiryDate: normalizedExpiry,
+          barcode: item.barcode,
+        );
+        final saved = FoodItem(
+          id: canonicalId,
+          name: created.name,
+          category: created.category,
+          storageLocation: created.storageLocation,
+          quantity: created.quantity,
+          originalQuantity: created.effectiveOriginalQuantity,
+          totalPrice: created.totalPrice,
+          expiryDate: created.expiryDate,
+          barcode: created.barcode,
         );
         tx.setPantryDoc(canonicalId, created.toMap());
+        return saved;
       }
     });
+
+    try {
+      await _notifications.scheduleItemReminders(savedItem);
+    } catch (e, st) {
+      debugPrint(
+        '[FoodService] Failed to schedule reminders after addItem (${savedItem.id}): $e\n$st',
+      );
+    }
   }
 
   /// Updates an active Pantry item transactionally, re-keying its document ID
@@ -233,8 +294,9 @@ class FoodService {
     final uid = _requireUid();
     final activeStore = _store;
     final normalizedCategory = FoodItem.normalizeCategory(item.category);
-    final normalizedLocation =
-        FoodItem.normalizeStorageLocation(item.storageLocation);
+    final normalizedLocation = FoodItem.normalizeStorageLocation(
+      item.storageLocation,
+    );
     final normalizedExpiry = FoodItem.normalizeDateOnly(item.expiryDate);
     final normalizedPrice = normalizeOptionalPrice(item.totalPrice);
 
@@ -247,6 +309,7 @@ class FoodService {
       originalQuantity: item.effectiveOriginalQuantity,
       totalPrice: normalizedPrice,
       expiryDate: normalizedExpiry,
+      barcode: FoodItem.normalizeBarcode(item.barcode),
     );
 
     final canonicalId = FoodItem.batchDocId(
@@ -267,19 +330,23 @@ class FoodService {
       totalPrice: normalizedPrice,
       excludeId: item.id,
     );
-    final legacyId =
-        (legacyMatch != null && legacyMatch.id != canonicalId)
-            ? legacyMatch.id
-            : null;
+    final legacyId = (legacyMatch != null && legacyMatch.id != canonicalId)
+        ? legacyMatch.id
+        : null;
 
-    return activeStore.runTransaction<FoodUpdateResult>(uid, (tx) async {
+    final cancelledIds = <String>{};
+    final result = await activeStore.runTransaction<FoodUpdateResult>(uid, (
+      tx,
+    ) async {
+      cancelledIds.clear();
       // Phase 1: Read original, canonical target, and any matching legacy doc inside tx.
       final origSnap = await tx.getPantryDoc(item.id);
       final canonicalSnap = (canonicalId != item.id)
           ? await tx.getPantryDoc(canonicalId)
           : origSnap;
-      final legacySnap =
-          legacyId != null ? await tx.getPantryDoc(legacyId) : null;
+      final legacySnap = legacyId != null
+          ? await tx.getPantryDoc(legacyId)
+          : null;
 
       if (!origSnap.exists || origSnap.data == null) {
         throw StateError('This item is no longer in your pantry.');
@@ -306,6 +373,7 @@ class FoodService {
           addedQuantity: editedItem.quantity,
           addedValue: editedItem.remainingEstimatedValue,
           expiryDate: normalizedExpiry,
+          barcode: editedItem.barcode,
         );
         final saved = FoodItem(
           id: canonicalId,
@@ -316,13 +384,16 @@ class FoodService {
           originalQuantity: merged.effectiveOriginalQuantity,
           totalPrice: merged.totalPrice,
           expiryDate: merged.expiryDate,
+          barcode: merged.barcode,
         );
         tx.setPantryDoc(canonicalId, saved.toMap());
         if (item.id != canonicalId) {
           tx.deletePantryDoc(item.id);
+          cancelledIds.add(item.id);
         }
         if (collidingTarget.id != canonicalId) {
           tx.deletePantryDoc(collidingTarget.id);
+          cancelledIds.add(collidingTarget.id);
         }
         return FoodUpdateResult(item: saved, merged: true);
       }
@@ -336,16 +407,75 @@ class FoodService {
         originalQuantity: editedItem.effectiveOriginalQuantity,
         totalPrice: editedItem.totalPrice,
         expiryDate: editedItem.expiryDate,
+        barcode: editedItem.barcode,
       );
       tx.setPantryDoc(canonicalId, saved.toMap());
       if (canonicalId != item.id) {
         tx.deletePantryDoc(item.id);
+        cancelledIds.add(item.id);
       }
       return FoodUpdateResult(item: saved, merged: false);
     });
+
+    for (final obsoleteId in cancelledIds) {
+      try {
+        await _notifications.cancelItemReminders(obsoleteId);
+      } catch (e, st) {
+        debugPrint(
+          '[FoodService] Notification cancel failed after updateItem($obsoleteId): $e\n$st',
+        );
+      }
+    }
+    try {
+      await _notifications.scheduleItemReminders(result.item);
+    } catch (e, st) {
+      debugPrint(
+        '[FoodService] Notification sync failed after updateItem(${result.item.id}): $e\n$st',
+      );
+    }
+    return result;
   }
 
-  Future<void> deleteItem(String id) => _items.doc(id).delete();
+  Future<void> deleteItem(String id) async {
+    await _items.doc(id).delete();
+    try {
+      await _notifications.cancelItemReminders(id);
+    } catch (e, st) {
+      debugPrint(
+        '[FoodService] Notification cancel failed after deleteItem($id): $e\n$st',
+      );
+    }
+  }
+
+  /// Deletes an item from the pantry transactionally and returns a [PantryUndoContext]
+  /// that can be used to reverse the deletion within 5 seconds.
+  Future<PantryUndoContext> deleteItemWithUndo(FoodItem item) async {
+    if (item.id.isEmpty) {
+      throw ArgumentError('Cannot delete an item without a document ID.');
+    }
+    final uid = _requireUid();
+    final activeStore = _store;
+    await activeStore.runTransaction<void>(uid, (tx) async {
+      final snap = await tx.getPantryDoc(item.id);
+      if (snap.exists) {
+        tx.deletePantryDoc(item.id);
+      }
+    });
+    try {
+      await _notifications.cancelItemReminders(item.id);
+    } catch (e, st) {
+      debugPrint(
+        '[FoodService] Notification cancel failed after deleteItemWithUndo(${item.id}): $e\n$st',
+      );
+    }
+    return PantryUndoContext(
+      undoId: 'undo_${DateTime.now().microsecondsSinceEpoch}_${item.id}',
+      action: 'deleted',
+      originalItem: item,
+      processedQuantity: item.quantity,
+      actionTimestamp: DateTime.now(),
+    );
+  }
 
   static ActionTransitionPlan buildActionTransition({
     required String itemId,
@@ -462,37 +592,46 @@ class FoodService {
       );
     }
 
-    final db = FirebaseFirestore.instance;
-    final userDoc = db.collection('users').doc(_requireUid());
-    final itemRef = userDoc.collection('items').doc(item.id);
-    final logRef = userDoc.collection('waste_logs').doc();
+    final uid = _requireUid();
+    final activeStore = _store;
+    final logId = (_storeOverride == null)
+        ? FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid)
+              .collection('waste_logs')
+              .doc()
+              .id
+        : 'log_${DateTime.now().microsecondsSinceEpoch}_${item.id}';
 
-    return db.runTransaction<ItemActionResult>((transaction) async {
-      final snapshot = await transaction.get(itemRef);
-      if (!snapshot.exists) {
+    final result = await activeStore.runTransaction<ItemActionResult>(uid, (
+      tx,
+    ) async {
+      final snapshot = await tx.getPantryDoc(item.id);
+      if (!snapshot.exists || snapshot.data == null) {
         throw StateError('This item is no longer in your pantry.');
       }
 
-      final liveData = snapshot.data() ?? const <String, dynamic>{};
+      final liveData = snapshot.data!;
       final plan = buildActionTransition(
         itemId: item.id,
         liveItemData: liveData,
-        logId: logRef.id,
+        logId: logId,
         action: action,
         quantity: quantity,
         fallbackName: item.name,
         fallbackCategory: item.category,
       );
 
-      transaction.set(logRef, plan.log.toMap());
+      tx.setWasteDoc(logId, plan.log.toMap());
       if (plan.shouldDeleteItem) {
-        transaction.delete(itemRef);
+        tx.deletePantryDoc(item.id);
       } else {
-        transaction.update(itemRef, {
-          'quantity': plan.nextRemainingQuantity,
-          if (plan.shouldBackfillOriginalQuantity)
-            'originalQuantity': plan.resolvedOriginalQuantity,
-        });
+        final updatedData = Map<String, dynamic>.from(liveData);
+        updatedData['quantity'] = plan.nextRemainingQuantity;
+        if (plan.shouldBackfillOriginalQuantity) {
+          updatedData['originalQuantity'] = plan.resolvedOriginalQuantity;
+        }
+        tx.setPantryDoc(item.id, updatedData);
       }
 
       return ItemActionResult(
@@ -501,8 +640,115 @@ class FoodService {
         remainingQuantity: plan.nextRemainingQuantity,
         deleted: plan.shouldDeleteItem,
         financialValue: plan.log.financialValue,
+        wasteLogId: logId,
       );
     });
+
+    await syncAfterItemAction(item.id, result);
+    return result;
+  }
+
+  /// Atomically reverts an inventory action (consumption, waste, or deletion)
+  /// using a server-authoritative Firestore transaction.
+  /// If the action was consume or waste, restores item quantity and deletes
+  /// the corresponding waste_logs document.
+  /// If the action was delete, recreates the item.
+  /// Re-schedules reminders for unexpired items.
+  Future<FoodItem> undoAction(
+    PantryUndoContext context, {
+    DateTime? now,
+  }) async {
+    final effectiveNow = now ?? DateTime.now();
+    if (context.isExecuted) {
+      throw StateError('This action has already been undone.');
+    }
+    if (context.isExpired(effectiveNow)) {
+      throw StateError('Undo window has expired.');
+    }
+
+    final uid = _requireUid();
+    final activeStore = _store;
+
+    final restoredItem = await activeStore.runTransaction<FoodItem>(uid, (
+      tx,
+    ) async {
+      // Phase 1: Reads
+      final pantrySnap = await tx.getPantryDoc(context.originalItem.id);
+      PantryDocSnapshot? wasteSnap;
+      if (context.wasteLogId != null) {
+        wasteSnap = await tx.getWasteDoc(context.wasteLogId!);
+      }
+
+      // Phase 2: Writes
+      FoodItem finalItem;
+      if (context.action == 'deleted') {
+        // Recreate deleted item in pantry
+        finalItem = context.originalItem;
+        tx.setPantryDoc(finalItem.id, finalItem.toMap());
+      } else {
+        // 'consumed' or 'wasted'
+        // Delete waste log if present
+        if (context.wasteLogId != null &&
+            (wasteSnap == null || wasteSnap.exists)) {
+          tx.deleteWasteDoc(context.wasteLogId!);
+        }
+
+        if (!pantrySnap.exists || pantrySnap.data == null) {
+          // Item was completely consumed or removed, recreate it
+          finalItem = context.originalItem;
+          tx.setPantryDoc(finalItem.id, finalItem.toMap());
+        } else {
+          // Item exists in pantry, restore remaining quantity
+          final liveData = pantrySnap.data!;
+          final currentQty = (liveData['quantity'] as num?)?.toInt() ?? 0;
+          final restoredQty = currentQty + context.processedQuantity;
+          final restoredMap = Map<String, dynamic>.from(liveData);
+          restoredMap['quantity'] = restoredQty;
+
+          final origQty = (restoredMap['originalQuantity'] as num?)?.toInt();
+          if (origQty != null && origQty < restoredQty) {
+            restoredMap['originalQuantity'] = restoredQty;
+          }
+          tx.setPantryDoc(context.originalItem.id, restoredMap);
+          finalItem = FoodItem.fromMap(context.originalItem.id, restoredMap);
+        }
+      }
+
+      return finalItem;
+    });
+
+    context.isExecuted = true;
+
+    // Reschedule reminders if unexpired
+    if (!restoredItem.isExpiredAt(effectiveNow)) {
+      try {
+        await _notifications.scheduleItemReminders(restoredItem);
+      } catch (e, st) {
+        debugPrint(
+          '[FoodService] Notification re-schedule failed after undoAction(${restoredItem.id}): $e\n$st',
+        );
+      }
+    }
+
+    return restoredItem;
+  }
+
+  /// Applies notification side effects after an action transaction completes:
+  /// preserves reminders on partial consume/waste and cancels them only when
+  /// the item is completely removed (`deleted == true`).
+  @visibleForTesting
+  Future<void> syncAfterItemAction(
+    String itemId,
+    ItemActionResult result,
+  ) async {
+    if (!result.deleted) return;
+    try {
+      await _notifications.cancelItemReminders(itemId);
+    } catch (e, st) {
+      debugPrint(
+        '[FoodService] Notification cancel failed after processItemAction($itemId): $e\n$st',
+      );
+    }
   }
 
   /// Marks [quantity] (defaulting to full remaining stock) as consumed and logs it.

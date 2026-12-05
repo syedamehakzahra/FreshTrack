@@ -11,8 +11,24 @@ pubspec.lock
 # If you don't generate documentation locally you can remove this line.
 doc/api/
 
-# dotenv environment variables file
-.env*
+# dotenv environment variables files
+.env
+.env.*
+!.env.example
+
+# Android signing & key configuration
+*.keystore
+*.jks
+key.properties
+android/key.properties
+
+# Firebase Admin SDK / private service account credentials
+service-account*.json
+*serviceAccount*.json
+
+# IDE & editor files
+.idea/
+.vscode/
 
 # Avoid committing generated Javascript files:
 *.dart.js

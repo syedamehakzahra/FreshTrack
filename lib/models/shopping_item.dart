@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'food_item.dart';
 
 class ShoppingItem {
@@ -29,14 +31,14 @@ class ShoppingItem {
     String? source,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : name = cleanDisplayName(name),
-        normalizedName = normalizeName(normalizedName ?? name),
-        category = FoodItem.normalizeCategory(category),
-        storageLocation = FoodItem.normalizeStorageLocation(storageLocation),
-        quantity = quantity < 1 ? 1 : quantity,
-        source = _normalizeSource(source),
-        createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now();
+  }) : name = cleanDisplayName(name),
+       normalizedName = normalizeName(normalizedName ?? name),
+       category = FoodItem.normalizeCategory(category),
+       storageLocation = FoodItem.normalizeStorageLocation(storageLocation),
+       quantity = quantity < 1 ? 1 : quantity,
+       source = _normalizeSource(source),
+       createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now();
 
   static String cleanDisplayName(String raw) {
     return raw.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -51,7 +53,11 @@ class ShoppingItem {
   static String docIdForName(String rawName) {
     final normalized = normalizeName(rawName);
     if (normalized.isEmpty) {
-      throw ArgumentError.value(rawName, 'rawName', 'Item name cannot be empty.');
+      throw ArgumentError.value(
+        rawName,
+        'rawName',
+        'Item name cannot be empty.',
+      );
     }
     var bytes = utf8.encode(normalized);
     // Keep doc ID well below Firestore's 1,500-byte document ID limit.

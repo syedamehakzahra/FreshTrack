@@ -1,13 +1,17 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+
 import 'firebase_options.dart';
 import 'screens/login_screen.dart';
 import 'screens/main_navigation_screen.dart';
+import 'services/notification_service.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await NotificationService.instance.initialize();
   runApp(const FreshTrackApp());
 }
 
@@ -19,17 +23,21 @@ class FreshTrackApp extends StatelessWidget {
     return MaterialApp(
       title: 'FreshTrack',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.green),
-      ),
+      theme: AppTheme.light,
       home: const AuthGate(),
     );
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  String? _lastSignedInUid;
 
   @override
   Widget build(BuildContext context) {
@@ -55,11 +63,15 @@ class AuthGate extends StatelessWidget {
           );
         }
         final user = snapshot.data;
+        final nextUid = user?.uid;
+        if (_lastSignedInUid != null && nextUid != _lastSignedInUid) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            NotificationService.instance.cancelAll();
+          });
+        }
+        _lastSignedInUid = nextUid;
         return user != null
-            ? MainNavigationScreen(
-                key: ValueKey(user.uid),
-                userId: user.uid,
-              )
+            ? MainNavigationScreen(key: ValueKey(user.uid), userId: user.uid)
             : const LoginScreen();
       },
     );

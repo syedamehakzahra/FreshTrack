@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../services/notification_service.dart';
 import '../services/user_service.dart';
+import '../theme/app_colors.dart';
 import 'home_screen.dart';
 import 'recipe_screen.dart';
 import 'shopping_screen.dart';
@@ -42,6 +45,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       _userService = UserService();
       _userService!.ensureUserDocumentIfMissing(widget.userId);
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService.instance.ensurePermissionsRequested();
+    });
   }
 
   @override
@@ -59,47 +65,52 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   List<Widget> _buildScreens(String uid) => [
-        HomeScreen(userId: uid),
-        ShoppingScreen(userId: uid),
-        RecipeScreen(userId: uid),
-        StatsScreen(userId: uid),
-      ];
+    HomeScreen(userId: uid),
+    ShoppingScreen(userId: uid),
+    RecipeScreen(userId: uid),
+    StatsScreen(userId: uid),
+  ];
 
   @override
   Widget build(BuildContext context) {
     return ScaffoldMessenger(
       child: Scaffold(
-        body: IndexedStack(
-          index: _currentIndex,
-          children: _screens,
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _currentIndex,
-          onDestinationSelected: (index) {
-            setState(() => _currentIndex = index);
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.kitchen_outlined),
-              selectedIcon: Icon(Icons.kitchen),
-              label: 'Pantry',
+        body: IndexedStack(index: _currentIndex, children: _screens),
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(
+              top: BorderSide(color: AppColors.cardBorder, width: 1.0),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.shopping_cart_outlined),
-              selectedIcon: Icon(Icons.shopping_cart),
-              label: 'Shopping',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.menu_book_outlined),
-              selectedIcon: Icon(Icons.menu_book),
-              label: 'Recipes',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.analytics_outlined),
-              selectedIcon: Icon(Icons.analytics),
-              label: 'Stats',
-            ),
-          ],
+          ),
+          child: NavigationBar(
+            selectedIndex: _currentIndex,
+            onDestinationSelected: (index) {
+              setState(() => _currentIndex = index);
+            },
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.kitchen_outlined),
+                selectedIcon: Icon(Icons.kitchen_rounded),
+                label: 'Pantry',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.shopping_cart_outlined),
+                selectedIcon: Icon(Icons.shopping_cart_rounded),
+                label: 'Shopping',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.menu_book_outlined),
+                selectedIcon: Icon(Icons.menu_book_rounded),
+                label: 'Recipes',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.analytics_outlined),
+                selectedIcon: Icon(Icons.analytics_rounded),
+                label: 'Stats',
+              ),
+            ],
+          ),
         ),
       ),
     );

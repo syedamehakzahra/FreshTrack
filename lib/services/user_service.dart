@@ -6,18 +6,13 @@ class UserService {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
-  UserService({
-    FirebaseFirestore? firestore,
-    FirebaseAuth? auth,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+  UserService({FirebaseFirestore? firestore, FirebaseAuth? auth})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
 
   /// Creates or updates the user's root profile document at users/{user.uid}.
   /// Uses SetOptions(merge: true) so existing fields and subcollections are preserved.
-  Future<void> ensureUserDocument(
-    User user, {
-    bool isNewUser = false,
-  }) async {
+  Future<void> ensureUserDocument(User user, {bool isNewUser = false}) async {
     final docRef = _firestore.collection('users').doc(user.uid);
     final payload = <String, dynamic>{
       'uid': user.uid,

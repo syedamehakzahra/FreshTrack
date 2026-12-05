@@ -22,13 +22,12 @@ class Recipe {
     for (int i = 1; i <= 20; i++) {
       final rawIngredient = json['strIngredient$i'];
       final rawMeasure = json['strMeasure$i'];
-      final ingredient =
-          rawIngredient is String ? rawIngredient.trim() : '';
+      final ingredient = rawIngredient is String ? rawIngredient.trim() : '';
       if (ingredient.isNotEmpty) {
         final measureStr =
             (rawMeasure is String && rawMeasure.trim().isNotEmpty)
-                ? ' (${rawMeasure.trim()})'
-                : '';
+            ? ' (${rawMeasure.trim()})'
+            : '';
         ingredientsList.add('$ingredient$measureStr');
       }
     }

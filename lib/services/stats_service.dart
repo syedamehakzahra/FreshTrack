@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
 import '../models/food_item.dart';
 import '../models/waste_log.dart';
 
@@ -40,7 +41,11 @@ class StatsService {
   }) async {
     final cleanedName = FoodItem.cleanDisplayName(foodName);
     if (cleanedName.isEmpty) {
-      throw ArgumentError.value(foodName, 'foodName', 'Food name cannot be empty.');
+      throw ArgumentError.value(
+        foodName,
+        'foodName',
+        'Food name cannot be empty.',
+      );
     }
     if (cleanedName.length > FoodItem.maxNameLength) {
       throw ArgumentError.value(

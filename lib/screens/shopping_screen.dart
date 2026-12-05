@@ -8,6 +8,9 @@ import '../models/waste_log.dart';
 import '../services/food_service.dart';
 import '../services/shopping_service.dart';
 import '../services/stats_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 import 'add_edit_screen.dart';
 
 class ShoppingItemDraft {
@@ -103,18 +106,49 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     }
   }
 
+  Color _locationColor(String location) {
+    return AppColors.forStorageLocation(location);
+  }
+
   Future<void> _confirmLogout() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Logout?'),
-        content: const Text('Are you sure you want to sign out of FreshTrack?'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        backgroundColor: AppColors.surface,
+        title: Text(
+          'Logout?',
+          style: AppTypography.titleLarge.copyWith(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        content: Text(
+          'Are you sure you want to sign out of FreshTrack?',
+          style: AppTypography.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(
+              'Cancel',
+              style: AppTypography.labelLarge.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.expired,
+              foregroundColor: AppColors.onPrimary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Logout'),
           ),
@@ -141,8 +175,12 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       messenger.clearSnackBars();
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           content: Text('Could not update "${item.name}" quantity: $e'),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: AppColors.expired,
         ),
       );
     }
@@ -166,18 +204,28 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       );
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          backgroundColor: AppColors.surfaceVariant,
           content: Text(
             result.merged
                 ? 'Updated "${result.item.name}" on Shopping List (Qty ${result.item.quantity})'
                 : 'Added "${result.item.name}" to Shopping List',
+            style: const TextStyle(color: AppColors.textPrimary),
           ),
         ),
       );
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           content: Text('Could not add item: $e'),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: AppColors.expired,
         ),
       );
     }
@@ -189,10 +237,8 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
   ) async {
     final draft = await showDialog<ShoppingItemDraft>(
       context: context,
-      builder: (_) => ShoppingItemFormDialog(
-        existing: item,
-        currentItems: currentItems,
-      ),
+      builder: (_) =>
+          ShoppingItemFormDialog(existing: item, currentItems: currentItems),
     );
     if (draft == null || !mounted) return;
 
@@ -207,18 +253,28 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       );
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          backgroundColor: AppColors.surfaceVariant,
           content: Text(
             result.merged
                 ? 'Merged into "${result.item.name}" (Qty ${result.item.quantity})'
                 : 'Updated "${result.item.name}"',
+            style: const TextStyle(color: AppColors.textPrimary),
           ),
         ),
       );
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           content: Text('Could not update item: $e'),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: AppColors.expired,
         ),
       );
     }
@@ -237,18 +293,28 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          backgroundColor: AppColors.surfaceVariant,
           content: Text(
             result.merged
                 ? 'Updated "${result.item.name}" on Shopping List (Qty ${result.item.quantity})'
                 : 'Added "${result.item.name}" to Shopping List',
+            style: const TextStyle(color: AppColors.textPrimary),
           ),
         ),
       );
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           content: Text('Could not queue item: $e'),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: AppColors.expired,
         ),
       );
     }
@@ -265,8 +331,9 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
         builder: (_) => AddEditScreen(
           userId: widget.userId,
           fromShoppingItem: item,
-          alreadyInPantryHint:
-              pantryNormalizedNames.contains(item.normalizedName),
+          alreadyInPantryHint: pantryNormalizedNames.contains(
+            item.normalizedName,
+          ),
         ),
       ),
     );
@@ -278,8 +345,12 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
           : '';
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           content: Text('Moved "${item.name}" to Pantry$mergedNote'),
-          backgroundColor: Colors.green.shade700,
+          backgroundColor: AppColors.normal,
         ),
       );
     }
@@ -304,18 +375,20 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
 
     if (result.restockedCount > 0) {
       final details = <String>[
-        if (result.createdPantryCount > 0)
-          '${result.createdPantryCount} added',
-        if (result.mergedPantryCount > 0)
-          '${result.mergedPantryCount} merged',
+        if (result.createdPantryCount > 0) '${result.createdPantryCount} added',
+        if (result.mergedPantryCount > 0) '${result.mergedPantryCount} merged',
       ].join(', ');
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           content: Text(
             'Moved ${result.restockedCount} item(s) to Pantry'
             '${details.isNotEmpty ? ' ($details)' : ''}',
           ),
-          backgroundColor: Colors.green.shade700,
+          backgroundColor: AppColors.normal,
         ),
       );
     }
@@ -328,16 +401,41 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Clear checked items?'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        backgroundColor: AppColors.surface,
+        title: Text(
+          'Clear checked items?',
+          style: AppTypography.titleLarge.copyWith(
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
+        ),
         content: Text(
           'Remove $checkedCount checked item(s) from your shopping list without adding them to Pantry?',
+          style: AppTypography.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(
+              'Cancel',
+              style: AppTypography.labelLarge.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.expired,
+              foregroundColor: AppColors.onPrimary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Clear'),
           ),
@@ -350,13 +448,24 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     try {
       await _shoppingService.clearChecked(shoppingItems);
       messenger.showSnackBar(
-        SnackBar(content: Text('Cleared $checkedCount checked item(s)')),
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          content: Text('Cleared $checkedCount checked item(s)'),
+          backgroundColor: AppColors.surfaceVariant,
+        ),
       );
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
           content: Text('Could not clear checked items: $e'),
-          backgroundColor: Colors.red.shade700,
+          backgroundColor: AppColors.expired,
         ),
       );
     }
@@ -364,44 +473,73 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return StreamBuilder<List<ShoppingItem>>(
       stream: _shoppingStream,
       builder: (context, shoppingSnap) {
         final shoppingItems = shoppingSnap.data ?? const <ShoppingItem>[];
-        final checkedItems =
-            shoppingItems.where((item) => item.isChecked).toList();
+        final checkedItems = shoppingItems
+            .where((item) => item.isChecked)
+            .toList();
 
         return ScaffoldMessenger(
           key: _messengerKey,
           child: Scaffold(
+            backgroundColor: AppColors.background,
             appBar: AppBar(
-              title: const Text('Shopping List'),
+              backgroundColor: AppColors.surface,
+              elevation: 0,
+              centerTitle: false,
+              title: Text(
+                'Shopping List',
+                style: AppTypography.headlineSmall.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Container(color: AppColors.cardBorder, height: 1),
+              ),
               actions: [
                 if (checkedItems.isNotEmpty)
                   IconButton(
                     tooltip: 'Clear checked items',
-                    icon: const Icon(Icons.delete_sweep_outlined),
+                    icon: const Icon(
+                      Icons.delete_sweep_outlined,
+                      color: AppColors.textSecondary,
+                    ),
                     onPressed: () => _confirmClearChecked(shoppingItems),
                   ),
                 IconButton(
                   tooltip: 'Logout',
-                  icon: const Icon(Icons.logout),
+                  icon: const Icon(
+                    Icons.logout,
+                    color: AppColors.textSecondary,
+                  ),
                   onPressed: _confirmLogout,
                 ),
+                const SizedBox(width: AppSpacing.xs),
               ],
             ),
             floatingActionButton: FloatingActionButton.extended(
               onPressed: () => _openAddDialog(shoppingItems),
-              icon: const Icon(Icons.add),
-              label: const Text('Add item'),
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.onPrimary,
+              elevation: 3,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+              icon: const Icon(Icons.add_rounded),
+              label: Text(
+                'Add item',
+                style: AppTypography.labelLarge.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.onPrimary,
+                ),
+              ),
             ),
             body: _buildBody(
               context,
-              theme,
-              colorScheme,
               shoppingSnap,
               shoppingItems,
               checkedItems,
@@ -414,8 +552,6 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
 
   Widget _buildBody(
     BuildContext context,
-    ThemeData theme,
-    ColorScheme colorScheme,
     AsyncSnapshot<List<ShoppingItem>> shoppingSnap,
     List<ShoppingItem> shoppingItems,
     List<ShoppingItem> checkedItems,
@@ -423,13 +559,39 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
     if (shoppingSnap.hasError) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text('Error: ${shoppingSnap.error}'),
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Container(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: AppColors.expiredContainer,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(
+                color: AppColors.expired.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.error_outline, color: AppColors.expired),
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                  child: Text(
+                    'Error: ${shoppingSnap.error}',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.expired,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       );
     }
     if (!shoppingSnap.hasData) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
     }
 
     return StreamBuilder<List<FoodItem>>(
@@ -461,27 +623,39 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                   ),
                 if (checkedItems.isNotEmpty)
                   Container(
-                    margin: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                    margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
                     decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(14),
+                      color: AppColors.primaryContainer.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.25),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.checklist_rtl,
-                          color: colorScheme.onPrimaryContainer,
-                          size: 20,
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withValues(alpha: 0.15),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.checklist_rtl_rounded,
+                            color: AppColors.primary,
+                            size: 18,
+                          ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Text(
                             '${checkedItems.length} checked',
-                            style: theme.textTheme.titleSmall?.copyWith(
+                            style: AppTypography.titleSmall.copyWith(
                               fontWeight: FontWeight.w700,
-                              color: colorScheme.onPrimaryContainer,
+                              color: AppColors.primary,
                             ),
                           ),
                         ),
@@ -489,6 +663,17 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                           onPressed: () => _openBulkRestockDialog(
                             checkedItems,
                             pantryNormalizedNames,
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: AppColors.onPrimary,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.sm),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: 8,
+                            ),
                           ),
                           icon: const Icon(Icons.kitchen_outlined, size: 18),
                           label: const Text('Move to Pantry'),
@@ -500,57 +685,87 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                   child: shoppingItems.isEmpty
                       ? Center(
                           child: Padding(
-                            padding: const EdgeInsets.all(28),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.shopping_cart_outlined,
-                                  size: 64,
-                                  color: colorScheme.outline,
+                            padding: const EdgeInsets.all(AppSpacing.xl),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.lg,
+                                vertical: AppSpacing.xl,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.xl,
                                 ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'Your shopping list is empty',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
+                                border: Border.all(color: AppColors.cardBorder),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    width: 72,
+                                    height: 72,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryContainer
+                                          .withValues(alpha: 0.4),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.shopping_cart_outlined,
+                                      size: 36,
+                                      color: AppColors.primary,
+                                    ),
                                   ),
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  suggestions.isNotEmpty
-                                      ? 'Tap a Buy Again chip above, or tap "Add item" to add groceries.'
-                                      : 'Tap "Add item" or add items from your Pantry to build your next shopping trip.',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colorScheme.outline,
+                                  const SizedBox(height: AppSpacing.md),
+                                  Text(
+                                    'Your shopping list is empty',
+                                    style: AppTypography.titleMedium.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                    textAlign: TextAlign.center,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    suggestions.isNotEmpty
+                                        ? 'Tap a Buy Again chip above, or tap "Add item" to add groceries.'
+                                        : 'Tap "Add item" or add items from your Pantry to build your next shopping trip.',
+                                    textAlign: TextAlign.center,
+                                    style: AppTypography.bodyMedium.copyWith(
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         )
                       : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 96),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                           itemCount: shoppingItems.length,
                           itemBuilder: (context, index) {
                             final item = shoppingItems[index];
-                            final inPantry = pantryNormalizedNames
-                                .contains(item.normalizedName);
+                            final inPantry = pantryNormalizedNames.contains(
+                              item.normalizedName,
+                            );
 
                             return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
                               child: Dismissible(
                                 key: ValueKey(item.id),
                                 direction: DismissDirection.endToStart,
                                 background: Container(
                                   decoration: BoxDecoration(
-                                    color: Colors.red.shade600,
-                                    borderRadius: BorderRadius.circular(14),
+                                    color: AppColors.expired,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.lg,
+                                    ),
                                   ),
                                   alignment: Alignment.centerRight,
-                                  padding: const EdgeInsets.only(right: 20),
+                                  padding: const EdgeInsets.only(
+                                    right: AppSpacing.lg,
+                                  ),
                                   child: const Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
@@ -559,11 +774,14 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                                         style: TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
+                                          letterSpacing: 0.8,
                                         ),
                                       ),
-                                      SizedBox(width: 8),
-                                      Icon(Icons.delete_outline,
-                                          color: Colors.white),
+                                      SizedBox(width: AppSpacing.xs),
+                                      Icon(
+                                        Icons.delete_outline,
+                                        color: Colors.white,
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -573,17 +791,25 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                                   final shoppingService = _shoppingService;
                                   try {
                                     await shoppingService.deleteItem(item.id);
-                                    if (!mounted || widget.userId != targetUid) {
+                                    if (!mounted ||
+                                        widget.userId != targetUid) {
                                       return;
                                     }
                                     messenger.clearSnackBars();
                                     messenger.showSnackBar(
                                       SnackBar(
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.md,
+                                          ),
+                                        ),
                                         content: Text(
                                           'Removed "${item.name}" from Shopping List',
                                         ),
                                         action: SnackBarAction(
                                           label: 'Undo',
+                                          textColor: AppColors.primaryContainer,
                                           onPressed: () async {
                                             if (!mounted ||
                                                 widget.userId != targetUid) {
@@ -592,13 +818,13 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                                             try {
                                               await shoppingService
                                                   .addOrMergeItem(
-                                                name: item.name,
-                                                category: item.category,
-                                                storageLocation:
-                                                    item.storageLocation,
-                                                quantity: item.quantity,
-                                                source: item.source,
-                                              );
+                                                    name: item.name,
+                                                    category: item.category,
+                                                    storageLocation:
+                                                        item.storageLocation,
+                                                    quantity: item.quantity,
+                                                    source: item.source,
+                                                  );
                                             } catch (e) {
                                               if (!mounted ||
                                                   widget.userId != targetUid) {
@@ -606,11 +832,19 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                                               }
                                               messenger.showSnackBar(
                                                 SnackBar(
+                                                  behavior:
+                                                      SnackBarBehavior.floating,
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          AppRadius.md,
+                                                        ),
+                                                  ),
                                                   content: Text(
                                                     'Could not restore "${item.name}": $e',
                                                   ),
                                                   backgroundColor:
-                                                      Colors.red.shade700,
+                                                      AppColors.expired,
                                                 ),
                                               );
                                             }
@@ -619,234 +853,420 @@ class _ShoppingScreenState extends State<ShoppingScreen> {
                                       ),
                                     );
                                   } catch (e) {
-                                    if (!mounted || widget.userId != targetUid) {
+                                    if (!mounted ||
+                                        widget.userId != targetUid) {
                                       return;
                                     }
                                     messenger.showSnackBar(
                                       SnackBar(
-                                        content:
-                                            Text('Could not remove item: $e'),
-                                        backgroundColor: Colors.red.shade700,
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.md,
+                                          ),
+                                        ),
+                                        content: Text(
+                                          'Could not remove item: $e',
+                                        ),
+                                        backgroundColor: AppColors.expired,
                                       ),
                                     );
                                   }
                                 },
-                                child: Card(
-                                  elevation: 0,
-                                  color: item.isChecked
-                                      ? colorScheme.surfaceContainerHighest
-                                          .withValues(alpha: 0.45)
-                                      : colorScheme.surfaceContainerLow,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    side: BorderSide(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: item.isChecked
+                                        ? AppColors.surfaceVariant.withValues(
+                                            alpha: 0.45,
+                                          )
+                                        : AppColors.surface,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.lg,
+                                    ),
+                                    border: Border.all(
                                       color: item.isChecked
-                                          ? colorScheme.primary
-                                              .withValues(alpha: 0.45)
-                                          : colorScheme.outlineVariant,
+                                          ? AppColors.primary.withValues(
+                                              alpha: 0.3,
+                                            )
+                                          : AppColors.cardBorder,
                                     ),
                                   ),
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(14),
-                                    onTap: () =>
-                                        _openEditDialog(item, shoppingItems),
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                          4, 8, 12, 8),
-                                      child: Column(
-                                        children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Checkbox(
-                                                value: item.isChecked,
-                                                onChanged: (val) async {
-                                                  if (val == null) return;
-                                                  try {
-                                                    await _shoppingService
-                                                        .toggleChecked(
-                                                            item, val);
-                                                  } catch (e) {
-                                                    if (!mounted) {
-                                                      return;
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.lg,
+                                    ),
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.lg,
+                                      ),
+                                      onTap: () =>
+                                          _openEditDialog(item, shoppingItems),
+                                      child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          AppSpacing.xs,
+                                          AppSpacing.sm,
+                                          AppSpacing.md,
+                                          AppSpacing.sm,
+                                        ),
+                                        child: Column(
+                                          children: [
+                                            Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Checkbox(
+                                                  value: item.isChecked,
+                                                  activeColor:
+                                                      AppColors.primary,
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          AppRadius.xs,
+                                                        ),
+                                                  ),
+                                                  onChanged: (val) async {
+                                                    if (val == null) return;
+                                                    try {
+                                                      await _shoppingService
+                                                          .toggleChecked(
+                                                            item,
+                                                            val,
+                                                          );
+                                                    } catch (e) {
+                                                      if (!mounted) {
+                                                        return;
+                                                      }
+                                                      _messenger().showSnackBar(
+                                                        SnackBar(
+                                                          behavior:
+                                                              SnackBarBehavior
+                                                                  .floating,
+                                                          shape: RoundedRectangleBorder(
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  AppRadius.md,
+                                                                ),
+                                                          ),
+                                                          content: Text(
+                                                            'Could not update item: $e',
+                                                          ),
+                                                          backgroundColor:
+                                                              AppColors.expired,
+                                                        ),
+                                                      );
                                                     }
-                                                    _messenger().showSnackBar(
-                                                      SnackBar(
-                                                        content: Text(
-                                                          'Could not update item: $e',
+                                                  },
+                                                ),
+                                                Expanded(
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 8,
                                                         ),
-                                                        backgroundColor:
-                                                            Colors.red.shade700,
-                                                      ),
-                                                    );
-                                                  }
-                                                },
-                                              ),
-                                              Expanded(
-                                                child: Padding(
-                                                  padding:
-                                                      const EdgeInsets.only(
-                                                          top: 8),
-                                                  child: Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment
-                                                            .start,
-                                                    children: [
-                                                      Text(
-                                                        item.name,
-                                                        style: theme.textTheme
-                                                            .titleMedium
-                                                            ?.copyWith(
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                          decoration: item
-                                                                  .isChecked
-                                                              ? TextDecoration
-                                                                  .lineThrough
-                                                              : null,
-                                                          color: item.isChecked
-                                                              ? colorScheme
-                                                                  .outline
-                                                              : null,
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          item.name,
+                                                          style: AppTypography.titleMedium.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            decoration:
+                                                                item.isChecked
+                                                                ? TextDecoration
+                                                                      .lineThrough
+                                                                : null,
+                                                            color:
+                                                                item.isChecked
+                                                                ? AppColors
+                                                                      .textTertiary
+                                                                : AppColors
+                                                                      .textPrimary,
+                                                          ),
                                                         ),
-                                                      ),
-                                                      const SizedBox(height: 4),
-                                                      Wrap(
-                                                        spacing: 6,
-                                                        runSpacing: 4,
-                                                        crossAxisAlignment:
-                                                            WrapCrossAlignment
-                                                                .center,
-                                                        children: [
-                                                          Text(
-                                                            item.category,
-                                                            style: theme
-                                                                .textTheme
-                                                                .bodySmall
-                                                                ?.copyWith(
-                                                              color: colorScheme
-                                                                  .onSurfaceVariant,
-                                                            ),
-                                                          ),
-                                                          Icon(
-                                                            _storageIcon(item
-                                                                .storageLocation),
-                                                            size: 13,
-                                                            color: colorScheme
-                                                                .onSurfaceVariant,
-                                                          ),
-                                                          Text(
-                                                            item.storageLocation,
-                                                            style: theme
-                                                                .textTheme
-                                                                .bodySmall
-                                                                ?.copyWith(
-                                                              color: colorScheme
-                                                                  .onSurfaceVariant,
-                                                            ),
-                                                          ),
-                                                          if (inPantry)
+                                                        const SizedBox(
+                                                          height: 6,
+                                                        ),
+                                                        Wrap(
+                                                          spacing:
+                                                              AppSpacing.xs,
+                                                          runSpacing: 4,
+                                                          crossAxisAlignment:
+                                                              WrapCrossAlignment
+                                                                  .center,
+                                                          children: [
+                                                            // Category tag
                                                             Container(
                                                               padding:
-                                                                  const EdgeInsets
-                                                                      .symmetric(
-                                                                horizontal: 6,
-                                                                vertical: 1,
-                                                              ),
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: Colors
-                                                                    .teal
-                                                                    .withValues(
-                                                                        alpha:
-                                                                            0.12),
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        8,
+                                                                    vertical: 3,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color: AppColors
+                                                                    .surfaceVariant,
                                                                 borderRadius:
-                                                                    BorderRadius
-                                                                        .circular(
-                                                                            8),
-                                                              ),
-                                                              child: Text(
-                                                                'In pantry',
-                                                                style: TextStyle(
-                                                                  fontSize: 10,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
-                                                                  color: Colors
-                                                                      .teal
-                                                                      .shade800,
+                                                                    BorderRadius.circular(
+                                                                      AppRadius
+                                                                          .xs,
+                                                                    ),
+                                                                border: Border.all(
+                                                                  color: AppColors
+                                                                      .cardBorder,
                                                                 ),
                                                               ),
+                                                              child: Text(
+                                                                item.category,
+                                                                style: AppTypography
+                                                                    .labelSmall
+                                                                    .copyWith(
+                                                                      color: AppColors
+                                                                          .textSecondary,
+                                                                    ),
+                                                              ),
                                                             ),
-                                                        ],
+                                                            // Storage tag
+                                                            Container(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        8,
+                                                                    vertical: 3,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color:
+                                                                    _locationColor(
+                                                                      item.storageLocation,
+                                                                    ).withValues(
+                                                                      alpha:
+                                                                          0.1,
+                                                                    ),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      AppRadius
+                                                                          .xs,
+                                                                    ),
+                                                                border: Border.all(
+                                                                  color:
+                                                                      _locationColor(
+                                                                        item.storageLocation,
+                                                                      ).withValues(
+                                                                        alpha:
+                                                                            0.25,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                              child: Row(
+                                                                mainAxisSize:
+                                                                    MainAxisSize
+                                                                        .min,
+                                                                children: [
+                                                                  Icon(
+                                                                    _storageIcon(
+                                                                      item.storageLocation,
+                                                                    ),
+                                                                    size: 13,
+                                                                    color: _locationColor(
+                                                                      item.storageLocation,
+                                                                    ),
+                                                                  ),
+                                                                  const SizedBox(
+                                                                    width: 4,
+                                                                  ),
+                                                                  Text(
+                                                                    item.storageLocation,
+                                                                    style: AppTypography.labelSmall.copyWith(
+                                                                      color: _locationColor(
+                                                                        item.storageLocation,
+                                                                      ),
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w500,
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                            // In pantry tag
+                                                            if (inPantry)
+                                                              Container(
+                                                                padding:
+                                                                    const EdgeInsets.symmetric(
+                                                                      horizontal:
+                                                                          8,
+                                                                      vertical:
+                                                                          3,
+                                                                    ),
+                                                                decoration: BoxDecoration(
+                                                                  color: AppColors
+                                                                      .normalContainer,
+                                                                  borderRadius:
+                                                                      BorderRadius.circular(
+                                                                        AppRadius
+                                                                            .xs,
+                                                                      ),
+                                                                  border: Border.all(
+                                                                    color: AppColors
+                                                                        .normal
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.3,
+                                                                        ),
+                                                                  ),
+                                                                ),
+                                                                child: Text(
+                                                                  'In pantry',
+                                                                  style: AppTypography
+                                                                      .labelSmall
+                                                                      .copyWith(
+                                                                        fontWeight:
+                                                                            FontWeight.w600,
+                                                                        color: AppColors
+                                                                            .normal,
+                                                                      ),
+                                                                ),
+                                                              ),
+                                                          ],
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(
+                                              height: AppSpacing.xs,
+                                            ),
+                                            Row(
+                                              children: [
+                                                const SizedBox(
+                                                  width: AppSpacing.sm,
+                                                ),
+                                                // Quantity stepper
+                                                Container(
+                                                  decoration: BoxDecoration(
+                                                    color: AppColors
+                                                        .surfaceVariant,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          AppRadius.pill,
+                                                        ),
+                                                    border: Border.all(
+                                                      color:
+                                                          AppColors.cardBorder,
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      IconButton(
+                                                        tooltip:
+                                                            'Decrease quantity',
+                                                        visualDensity:
+                                                            VisualDensity
+                                                                .compact,
+                                                        icon: Icon(
+                                                          Icons
+                                                              .remove_circle_outline,
+                                                          size: 18,
+                                                          color:
+                                                              item.quantity > 1
+                                                              ? AppColors
+                                                                    .textSecondary
+                                                              : AppColors
+                                                                    .textTertiary,
+                                                        ),
+                                                        onPressed:
+                                                            item.quantity > 1
+                                                            ? () => _changeQuantity(
+                                                                item,
+                                                                item.quantity -
+                                                                    1,
+                                                              )
+                                                            : null,
+                                                      ),
+                                                      Padding(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal:
+                                                                  AppSpacing.xs,
+                                                            ),
+                                                        child: Text(
+                                                          'Qty ${item.quantity}',
+                                                          style: AppTypography
+                                                              .labelLarge
+                                                              .copyWith(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: AppColors
+                                                                    .textPrimary,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      IconButton(
+                                                        tooltip:
+                                                            'Increase quantity',
+                                                        visualDensity:
+                                                            VisualDensity
+                                                                .compact,
+                                                        icon: const Icon(
+                                                          Icons
+                                                              .add_circle_outline,
+                                                          size: 18,
+                                                          color:
+                                                              AppColors.primary,
+                                                        ),
+                                                        onPressed: () =>
+                                                            _changeQuantity(
+                                                              item,
+                                                              item.quantity + 1,
+                                                            ),
                                                       ),
                                                     ],
                                                   ),
                                                 ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Row(
-                                            children: [
-                                              const SizedBox(width: 8),
-                                              IconButton(
-                                                tooltip: 'Decrease quantity',
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                                icon: const Icon(
-                                                  Icons.remove_circle_outline,
-                                                  size: 20,
-                                                ),
-                                                onPressed: item.quantity > 1
-                                                    ? () => _changeQuantity(
-                                                          item,
-                                                          item.quantity - 1,
-                                                        )
-                                                    : null,
-                                              ),
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                        horizontal: 4),
-                                                child: Text(
-                                                  'Qty ${item.quantity}',
-                                                  style: const TextStyle(
-                                                    fontWeight: FontWeight.w600,
+                                                const Spacer(),
+                                                FilledButton.tonalIcon(
+                                                  onPressed: () =>
+                                                      _restockSingleItem(
+                                                        item,
+                                                        pantryNormalizedNames,
+                                                      ),
+                                                  style: FilledButton.styleFrom(
+                                                    backgroundColor: AppColors
+                                                        .secondaryContainer
+                                                        .withValues(alpha: 0.6),
+                                                    foregroundColor:
+                                                        AppColors.secondary,
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            AppRadius.sm,
+                                                          ),
+                                                    ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal:
+                                                              AppSpacing.md,
+                                                          vertical: 6,
+                                                        ),
                                                   ),
+                                                  icon: const Icon(
+                                                    Icons.kitchen_outlined,
+                                                    size: 16,
+                                                  ),
+                                                  label: const Text('Restock'),
                                                 ),
-                                              ),
-                                              IconButton(
-                                                tooltip: 'Increase quantity',
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                                icon: const Icon(
-                                                  Icons.add_circle_outline,
-                                                  size: 20,
-                                                ),
-                                                onPressed: () =>
-                                                    _changeQuantity(
-                                                  item,
-                                                  item.quantity + 1,
-                                                ),
-                                              ),
-                                              const Spacer(),
-                                              FilledButton.tonalIcon(
-                                                onPressed: () =>
-                                                    _restockSingleItem(
-                                                  item,
-                                                  pantryNormalizedNames,
-                                                ),
-                                                icon: const Icon(
-                                                  Icons.kitchen_outlined,
-                                                  size: 16,
-                                                ),
-                                                label: const Text('Restock'),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
+                                              ],
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -876,57 +1296,83 @@ class _BuyAgainSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        border: Border(
-          bottom: BorderSide(color: colorScheme.outlineVariant),
-        ),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.cardBorder)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.history, size: 17, color: colorScheme.primary),
-              const SizedBox(width: 6),
-              Text(
-                'Buy Again',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryContainer.withValues(alpha: 0.5),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.history_rounded,
+                  size: 16,
+                  color: AppColors.primary,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpacing.xs),
+              Text(
+                'Buy Again',
+                style: AppTypography.titleSmall.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   'From recent pantry history',
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.outline,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           SizedBox(
             height: 40,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: suggestions.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
               itemBuilder: (context, index) {
                 final suggestion = suggestions[index];
                 return ActionChip(
-                  avatar: const Icon(Icons.add, size: 16),
-                  label: Text(suggestion.name),
+                  avatar: const Icon(
+                    Icons.add_rounded,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
+                  label: Text(
+                    suggestion.name,
+                    style: AppTypography.labelMedium.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                   tooltip:
                       'Last ${suggestion.lastAction} • Tap to add to Shopping List',
+                  backgroundColor: AppColors.primaryContainer.withValues(
+                    alpha: 0.35,
+                  ),
+                  side: BorderSide(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
                   visualDensity: VisualDensity.compact,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   onPressed: () => onTapSuggestion(suggestion),
@@ -999,7 +1445,38 @@ class _ShoppingItemFormDialogState extends State<ShoppingItemFormDialog> {
     final duplicateMatch = _matchingExistingByName();
 
     return AlertDialog(
-      title: Text(_isEditing ? 'Edit Shopping Item' : 'Add to Shopping List'),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      backgroundColor: AppColors.surface,
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            decoration: BoxDecoration(
+              color: AppColors.primaryContainer.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Icon(
+              _isEditing
+                  ? Icons.edit_note_rounded
+                  : Icons.add_shopping_cart_rounded,
+              color: AppColors.primary,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              _isEditing ? 'Edit Shopping Item' : 'Add to Shopping List',
+              style: AppTypography.titleLarge.copyWith(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -1013,10 +1490,12 @@ class _ShoppingItemFormDialogState extends State<ShoppingItemFormDialog> {
                 inputFormatters: [
                   LengthLimitingTextInputFormatter(FoodItem.maxNameLength),
                 ],
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Food name',
-                  prefixIcon: Icon(Icons.fastfood_outlined),
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.fastfood_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
                 ),
                 onChanged: (_) => setState(() {}),
                 validator: (value) {
@@ -1031,25 +1510,30 @@ class _ShoppingItemFormDialogState extends State<ShoppingItemFormDialog> {
                 },
               ),
               if (duplicateMatch != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.all(AppSpacing.sm),
                   decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.blue.shade200),
+                    color: AppColors.primaryContainer.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.merge_type,
-                          size: 16, color: Colors.blue.shade700),
-                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.merge_type,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
                       Expanded(
                         child: Text(
                           'Already on list (Qty ${duplicateMatch.quantity}) — saving will combine quantities.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.blue.shade900,
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -1057,13 +1541,15 @@ class _ShoppingItemFormDialogState extends State<ShoppingItemFormDialog> {
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
                 initialValue: _category,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Category',
-                  prefixIcon: Icon(Icons.category_outlined),
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.category_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
                 ),
                 items: FoodItem.categories
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -1072,30 +1558,36 @@ class _ShoppingItemFormDialogState extends State<ShoppingItemFormDialog> {
                   if (value != null) setState(() => _category = value);
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
                 initialValue: _storageLocation,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Default storage location',
-                  prefixIcon: Icon(Icons.inventory_2_outlined),
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.inventory_2_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
                 ),
                 items: FoodItem.storageLocations
-                    .map((loc) => DropdownMenuItem(value: loc, child: Text(loc)))
+                    .map(
+                      (loc) => DropdownMenuItem(value: loc, child: Text(loc)),
+                    )
                     .toList(),
                 onChanged: (value) {
                   if (value != null) setState(() => _storageLocation = value);
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _quantityController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Quantity',
-                  prefixIcon: Icon(Icons.numbers),
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.numbers),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
                 ),
                 validator: (value) {
                   final n = int.tryParse(value?.trim() ?? '');
@@ -1112,9 +1604,21 @@ class _ShoppingItemFormDialogState extends State<ShoppingItemFormDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(
+            'Cancel',
+            style: AppTypography.labelLarge.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
         ),
         FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.onPrimary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+          ),
           onPressed: () {
             if (!_formKey.currentState!.validate()) return;
             Navigator.pop(
@@ -1142,13 +1646,14 @@ class _RestockRowState {
   DateTime? expiryDate;
 
   _RestockRowState(this.shoppingItem)
-      : qtyController =
-            TextEditingController(text: shoppingItem.quantity.toString()),
-        priceController = TextEditingController(),
-        storageLocation = FoodItem.normalizeStorageLocation(
-          shoppingItem.storageLocation,
-        ),
-        expiryDate = null;
+    : qtyController = TextEditingController(
+        text: shoppingItem.quantity.toString(),
+      ),
+      priceController = TextEditingController(),
+      storageLocation = FoodItem.normalizeStorageLocation(
+        shoppingItem.storageLocation,
+      ),
+      expiryDate = null;
 
   void dispose() {
     qtyController.dispose();
@@ -1209,10 +1714,9 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
 
   Future<void> _pickRowDate(_RestockRowState row) async {
     final today = _today;
-    final initial =
-        (row.expiryDate != null && !row.expiryDate!.isBefore(today))
-            ? row.expiryDate!
-            : today;
+    final initial = (row.expiryDate != null && !row.expiryDate!.isBefore(today))
+        ? row.expiryDate!
+        : today;
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -1292,8 +1796,9 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
     try {
       final result = await widget.onSubmit(entries);
       if (!mounted) return;
-      final combined =
-          _partialResult == null ? result : _partialResult!.combineWith(result);
+      final combined = _partialResult == null
+          ? result
+          : _partialResult!.combineWith(result);
       Navigator.pop(context, combined);
     } on PartialRestockException catch (e) {
       if (!mounted) return;
@@ -1313,10 +1818,10 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
         }
         _submitError = nextPartial.restockedCount > 0
             ? 'Moved ${nextPartial.restockedCount} item(s) to Pantry, but '
-                '${_rows.length} remaining item(s) failed: ${e.cause}. '
-                'Tap Retry Remaining to continue with only the remaining items.'
+                  '${_rows.length} remaining item(s) failed: ${e.cause}. '
+                  'Tap Retry Remaining to continue with only the remaining items.'
             : '${completedSet.length} item(s) were already removed from your list. '
-                '${_rows.length} remaining item(s) failed: ${e.cause}';
+                  '${_rows.length} remaining item(s) failed: ${e.cause}';
       });
 
       if (_rows.isEmpty && mounted) {
@@ -1326,9 +1831,10 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _submitError = _partialResult != null && _partialResult!.restockedCount > 0
+        _submitError =
+            _partialResult != null && _partialResult!.restockedCount > 0
             ? 'Already moved ${_partialResult!.restockedCount} item(s). '
-                'Remaining ${_rows.length} item(s) failed: $e'
+                  'Remaining ${_rows.length} item(s) failed: $e'
             : 'Could not restock items: $e';
       });
     }
@@ -1342,7 +1848,36 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
 
     return AlertDialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      title: Text('Move ${_rows.length} Item(s) to Pantry'),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      backgroundColor: AppColors.surface,
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            decoration: BoxDecoration(
+              color: AppColors.primaryContainer.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: const Icon(
+              Icons.kitchen_outlined,
+              color: AppColors.primary,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              'Move ${_rows.length} Item(s) to Pantry',
+              style: AppTypography.titleLarge.copyWith(
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
@@ -1355,25 +1890,29 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                 if (partialMoved > 0) ...[
                   Container(
                     width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(10),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    padding: const EdgeInsets.all(AppSpacing.sm),
                     decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.green.shade300),
+                      color: AppColors.normalContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(
+                        color: AppColors.normal.withValues(alpha: 0.35),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.check_circle_outline,
-                            size: 18, color: Colors.green.shade700),
-                        const SizedBox(width: 8),
+                        const Icon(
+                          Icons.check_circle_outline,
+                          size: 18,
+                          color: AppColors.normal,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
                         Expanded(
                           child: Text(
                             '$partialMoved item(s) already moved to Pantry and removed from this batch.',
-                            style: TextStyle(
-                              fontSize: 12,
+                            style: AppTypography.bodySmall.copyWith(
                               fontWeight: FontWeight.w600,
-                              color: Colors.green.shade900,
+                              color: AppColors.normal,
                             ),
                           ),
                         ),
@@ -1383,40 +1922,44 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                 ],
                 Text(
                   'Choose an expiry date for each item. Optional total price (Rs.) tracks food value.',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 if (hasUnsetDates && _rows.length > 1) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: AppSpacing.xs),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
                       onPressed: _saving ? null : _applyDateToUnsetRows,
-                      icon: const Icon(Icons.date_range, size: 18),
+                      icon: const Icon(Icons.date_range_rounded, size: 18),
                       label: const Text('Set date for all unset items'),
                     ),
                   ),
                 ],
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 ..._rows.map((row) {
-                  final missingOrPastDate = _validationTriggered &&
+                  final missingOrPastDate =
+                      _validationTriggered &&
                       (row.expiryDate == null ||
                           row.expiryDate!.isBefore(today));
-                  final inPantry = widget.pantryNormalizedNames
-                      .contains(row.shoppingItem.normalizedName);
+                  final inPantry = widget.pantryNormalizedNames.contains(
+                    row.shoppingItem.normalizedName,
+                  );
 
-                  return Card(
-                    elevation: 0,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceVariant,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(
                         color: missingOrPastDate
-                            ? Colors.red.shade600
-                            : Theme.of(context).colorScheme.outlineVariant,
+                            ? AppColors.expired
+                            : AppColors.cardBorder,
                       ),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(AppSpacing.sm),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1425,28 +1968,47 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                               Expanded(
                                 child: Text(
                                   row.shoppingItem.name,
-                                  style: const TextStyle(
+                                  style: AppTypography.titleMedium.copyWith(
                                     fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
                                   ),
                                 ),
                               ),
-                              Text(
-                                row.shoppingItem.category,
-                                style: Theme.of(context).textTheme.bodySmall,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.xs,
+                                  ),
+                                  border: Border.all(
+                                    color: AppColors.cardBorder,
+                                  ),
+                                ),
+                                child: Text(
+                                  row.shoppingItem.category,
+                                  style: AppTypography.labelSmall.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
                           if (inPantry) ...[
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 3),
                             Text(
                               'In Pantry — exact matching details will merge.',
-                              style: TextStyle(
+                              style: AppTypography.bodySmall.copyWith(
                                 fontSize: 11,
-                                color: Colors.teal.shade700,
+                                color: AppColors.normal,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],
-                          const SizedBox(height: 8),
+                          const SizedBox(height: AppSpacing.sm),
                           Row(
                             children: [
                               Expanded(
@@ -1457,14 +2019,18 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                                   inputFormatters: [
                                     FilteringTextInputFormatter.digitsOnly,
                                   ],
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     labelText: 'Qty',
                                     isDense: true,
-                                    contentPadding: EdgeInsets.symmetric(
+                                    contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 10,
                                       vertical: 10,
                                     ),
-                                    border: OutlineInputBorder(),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.sm,
+                                      ),
+                                    ),
                                   ),
                                   validator: (value) {
                                     final n = int.tryParse(value?.trim() ?? '');
@@ -1475,20 +2041,24 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                                   },
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: AppSpacing.sm),
                               Expanded(
                                 flex: 3,
                                 child: DropdownButtonFormField<String>(
                                   initialValue: row.storageLocation,
                                   isExpanded: true,
-                                  decoration: const InputDecoration(
+                                  decoration: InputDecoration(
                                     labelText: 'Storage',
                                     isDense: true,
-                                    contentPadding: EdgeInsets.symmetric(
+                                    contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 10,
                                       vertical: 10,
                                     ),
-                                    border: OutlineInputBorder(),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.sm,
+                                      ),
+                                    ),
                                   ),
                                   items: FoodItem.storageLocations
                                       .map(
@@ -1503,27 +2073,40 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                                       : (val) {
                                           if (val != null) {
                                             setState(
-                                                () => row.storageLocation = val);
+                                              () => row.storageLocation = val,
+                                            );
                                           }
                                         },
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: AppSpacing.sm),
                           SizedBox(
                             width: double.infinity,
                             child: OutlinedButton.icon(
-                              onPressed:
-                                  _saving ? null : () => _pickRowDate(row),
+                              onPressed: _saving
+                                  ? null
+                                  : () => _pickRowDate(row),
                               style: missingOrPastDate
                                   ? OutlinedButton.styleFrom(
-                                      foregroundColor: Colors.red.shade700,
-                                      side: BorderSide(
-                                          color: Colors.red.shade700),
+                                      foregroundColor: AppColors.expired,
+                                      side: const BorderSide(
+                                        color: AppColors.expired,
+                                      ),
                                     )
-                                  : null,
-                              icon: const Icon(Icons.calendar_today, size: 16),
+                                  : OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.primary,
+                                      side: BorderSide(
+                                        color: AppColors.primary.withValues(
+                                          alpha: 0.4,
+                                        ),
+                                      ),
+                                    ),
+                              icon: const Icon(
+                                Icons.calendar_today_rounded,
+                                size: 16,
+                              ),
                               label: Text(
                                 row.expiryDate == null
                                     ? 'Choose expiry date *'
@@ -1537,26 +2120,32 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                               row.expiryDate == null
                                   ? 'Expiry date is required'
                                   : 'Expiry date cannot be in the past',
-                              style: TextStyle(
-                                color: Colors.red.shade700,
+                              style: const TextStyle(
+                                color: AppColors.expired,
                                 fontSize: 11,
-                                fontWeight: FontWeight.w500,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
-                          const SizedBox(height: 8),
+                          const SizedBox(height: AppSpacing.sm),
                           TextFormField(
                             controller: row.priceController,
                             keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
+                              decimal: true,
+                            ),
                             inputFormatters: [
                               FilteringTextInputFormatter.allow(
-                                  RegExp(r'^\d*\.?\d{0,2}')),
+                                RegExp(r'^\d*\.?\d{0,2}'),
+                              ),
                             ],
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Total price (Rs., optional)',
                               isDense: true,
-                              border: OutlineInputBorder(),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.sm,
+                                ),
+                              ),
                             ),
                             validator: (value) {
                               final text = value?.trim() ?? '';
@@ -1577,8 +2166,8 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
                   const SizedBox(height: 6),
                   Text(
                     _submitError!,
-                    style: TextStyle(
-                      color: Colors.red.shade700,
+                    style: const TextStyle(
+                      color: AppColors.expired,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1591,16 +2180,33 @@ class _BulkRestockDialogState extends State<BulkRestockDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.pop(context, _partialResult),
-          child: Text(partialMoved > 0 ? 'Done' : 'Cancel'),
+          onPressed: _saving
+              ? null
+              : () => Navigator.pop(context, _partialResult),
+          child: Text(
+            partialMoved > 0 ? 'Done' : 'Cancel',
+            style: AppTypography.labelLarge.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
         ),
         FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.onPrimary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+          ),
           onPressed: _saving ? null : _submit,
           child: _saving
               ? const SizedBox(
                   height: 18,
                   width: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.onPrimary,
+                  ),
                 )
               : Text(
                   _partialResult != null

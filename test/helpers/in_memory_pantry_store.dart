@@ -22,6 +22,7 @@ class _ConflictRetryException implements Exception {
 class InMemoryPantryStore implements PantryStore {
   final Map<String, Map<String, _VersionedDoc>> _pantryByUser = {};
   final Map<String, Map<String, _VersionedDoc>> _shoppingByUser = {};
+  final Map<String, Map<String, _VersionedDoc>> _wasteByUser = {};
 
   final int maxRetries;
   int transactionAttempts = 0;
@@ -50,6 +51,9 @@ class InMemoryPantryStore implements PantryStore {
   Map<String, _VersionedDoc> _shoppingMap(String uid) =>
       _shoppingByUser.putIfAbsent(uid, () => <String, _VersionedDoc>{});
 
+  Map<String, _VersionedDoc> _wasteMap(String uid) =>
+      _wasteByUser.putIfAbsent(uid, () => <String, _VersionedDoc>{});
+
   static Map<String, dynamic> _clone(Map<String, dynamic> source) =>
       Map<String, dynamic>.from(source);
 
@@ -62,17 +66,27 @@ class InMemoryPantryStore implements PantryStore {
   }
 
   List<FoodItem> snapshotPantry(String uid) {
-    return _pantryMap(uid)
-        .entries
+    return _pantryMap(uid).entries
         .map((e) => FoodItem.fromMap(e.key, e.value.data))
         .toList();
   }
 
   List<ShoppingItem> snapshotShopping(String uid) {
-    return _shoppingMap(uid)
-        .entries
+    return _shoppingMap(uid).entries
         .map((e) => ShoppingItem.fromMap(e.key, e.value.data))
         .toList();
+  }
+
+  void seedWasteDoc(String uid, String docId, Map<String, dynamic> data) {
+    _wasteMap(uid)[docId] = _VersionedDoc(1, data);
+  }
+
+  List<Map<String, dynamic>> snapshotWaste(String uid) {
+    return _wasteMap(uid).entries.map((e) {
+      final map = Map<String, dynamic>.from(e.value.data);
+      map['id'] = e.key;
+      return map;
+    }).toList();
   }
 
   @override
@@ -94,6 +108,7 @@ class InMemoryPantryStore implements PantryStore {
       final ctx = _InMemoryTransactionContext(
         pantryMap: _pantryMap(uid),
         shoppingMap: _shoppingMap(uid),
+        wasteMap: _wasteMap(uid),
       );
 
       final result = await action(ctx);
@@ -104,8 +119,10 @@ class InMemoryPantryStore implements PantryStore {
 
       if (ctx.hasWrites) {
         _commitAttemptCounter++;
-        final injectedError =
-            failCommitWhen?.call(_commitAttemptCounter, successfulCommits);
+        final injectedError = failCommitWhen?.call(
+          _commitAttemptCounter,
+          successfulCommits,
+        );
         if (injectedError != null) {
           throw injectedError;
         }
@@ -133,23 +150,30 @@ class InMemoryPantryStore implements PantryStore {
 class _InMemoryTransactionContext implements PantryTransactionContext {
   final Map<String, _VersionedDoc> pantryMap;
   final Map<String, _VersionedDoc> shoppingMap;
+  final Map<String, _VersionedDoc> wasteMap;
 
   final Map<String, int> _readPantryVersions = {};
   final Map<String, int> _readShoppingVersions = {};
+  final Map<String, int> _readWasteVersions = {};
   final Map<String, Map<String, dynamic>> _pendingPantrySets = {};
+  final Map<String, Map<String, dynamic>> _pendingWasteSets = {};
   final Set<String> _pendingPantryDeletes = {};
   final Set<String> _pendingShoppingDeletes = {};
+  final Set<String> _pendingWasteDeletes = {};
   bool _writeStarted = false;
 
   _InMemoryTransactionContext({
     required this.pantryMap,
     required this.shoppingMap,
+    required this.wasteMap,
   });
 
   bool get hasWrites =>
       _pendingPantrySets.isNotEmpty ||
+      _pendingWasteSets.isNotEmpty ||
       _pendingPantryDeletes.isNotEmpty ||
-      _pendingShoppingDeletes.isNotEmpty;
+      _pendingShoppingDeletes.isNotEmpty ||
+      _pendingWasteDeletes.isNotEmpty;
 
   @override
   Future<PantryDocSnapshot> getPantryDoc(String docId) async {
@@ -184,10 +208,33 @@ class _InMemoryTransactionContext implements PantryTransactionContext {
   }
 
   @override
+  Future<PantryDocSnapshot> getWasteDoc(String docId) async {
+    if (_writeStarted) {
+      throw StateError(
+        'Firestore transactions require all reads before writes.',
+      );
+    }
+    final existing = wasteMap[docId];
+    _readWasteVersions.putIfAbsent(docId, () => existing?.version ?? 0);
+    return PantryDocSnapshot(
+      id: docId,
+      exists: existing != null,
+      data: existing == null ? null : InMemoryPantryStore._clone(existing.data),
+    );
+  }
+
+  @override
   void setPantryDoc(String docId, Map<String, dynamic> data) {
     _writeStarted = true;
     _pendingPantryDeletes.remove(docId);
     _pendingPantrySets[docId] = InMemoryPantryStore._clone(data);
+  }
+
+  @override
+  void setWasteDoc(String docId, Map<String, dynamic> data) {
+    _writeStarted = true;
+    _pendingWasteDeletes.remove(docId);
+    _pendingWasteSets[docId] = InMemoryPantryStore._clone(data);
   }
 
   @override
@@ -203,6 +250,13 @@ class _InMemoryTransactionContext implements PantryTransactionContext {
     _pendingShoppingDeletes.add(docId);
   }
 
+  @override
+  void deleteWasteDoc(String docId) {
+    _writeStarted = true;
+    _pendingWasteSets.remove(docId);
+    _pendingWasteDeletes.add(docId);
+  }
+
   void commit() {
     for (final entry in _readPantryVersions.entries) {
       final liveVersion = pantryMap[entry.key]?.version ?? 0;
@@ -216,6 +270,12 @@ class _InMemoryTransactionContext implements PantryTransactionContext {
         throw _ConflictRetryException('shopping_list/${entry.key}');
       }
     }
+    for (final entry in _readWasteVersions.entries) {
+      final liveVersion = wasteMap[entry.key]?.version ?? 0;
+      if (liveVersion != entry.value) {
+        throw _ConflictRetryException('waste_logs/${entry.key}');
+      }
+    }
 
     for (final pantryId in _pendingPantryDeletes) {
       pantryMap.remove(pantryId);
@@ -226,6 +286,13 @@ class _InMemoryTransactionContext implements PantryTransactionContext {
     }
     for (final shopId in _pendingShoppingDeletes) {
       shoppingMap.remove(shopId);
+    }
+    for (final wasteId in _pendingWasteDeletes) {
+      wasteMap.remove(wasteId);
+    }
+    for (final entry in _pendingWasteSets.entries) {
+      final nextVersion = (wasteMap[entry.key]?.version ?? 0) + 1;
+      wasteMap[entry.key] = _VersionedDoc(nextVersion, entry.value);
     }
   }
 }

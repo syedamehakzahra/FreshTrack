@@ -1,14 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../utils/hash_utils.dart';
 import '../utils/price_formatter.dart';
 
-enum ExpiryAlertLevel {
-  normal,
-  expiringSoon,
-  urgent,
-  expiresToday,
-  expired,
-}
+enum ExpiryAlertLevel { normal, expiringSoon, urgent, expiresToday, expired }
 
 class FoodItem {
   static const List<String> categories = [
@@ -22,14 +17,16 @@ class FoodItem {
     'Other',
   ];
 
-  static const List<String> storageLocations = [
-    'Fridge',
-    'Freezer',
-    'Pantry',
-  ];
+  static const List<String> storageLocations = ['Fridge', 'Freezer', 'Pantry'];
 
   static const String defaultStorageLocation = 'Pantry';
   static const int maxNameLength = 500;
+
+  static String? normalizeBarcode(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 
   static String cleanDisplayName(String raw) {
     return raw.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -43,6 +40,7 @@ class FoodItem {
   final int? originalQuantity;
   final double? totalPrice;
   final DateTime expiryDate;
+  final String? barcode;
 
   FoodItem({
     required this.id,
@@ -53,6 +51,7 @@ class FoodItem {
     this.originalQuantity,
     double? totalPrice,
     required this.expiryDate,
+    this.barcode,
   }) : totalPrice = normalizeOptionalPrice(totalPrice);
 
   int get effectiveOriginalQuantity {
@@ -76,7 +75,9 @@ class FoodItem {
         effectiveOriginalQuantity < 1) {
       return null;
     }
-    return roundPrice((totalPrice! * actionQuantity) / effectiveOriginalQuantity);
+    return roundPrice(
+      (totalPrice! * actionQuantity) / effectiveOriginalQuantity,
+    );
   }
 
   double? get remainingEstimatedValue => proportionalValueFor(quantity);
@@ -89,6 +90,7 @@ class FoodItem {
     required int quantity,
     double? totalPrice,
     required DateTime expiryDate,
+    String? barcode,
   }) {
     if (quantity < 1) {
       throw ArgumentError.value(
@@ -103,8 +105,10 @@ class FoodItem {
       resolvedOriginalQuantity = quantity;
     } else {
       final quantityChanged = quantity != existing.quantity;
-      final priceChanged =
-          !optionalPricesEqual(normalizedPrice, existing.totalPrice);
+      final priceChanged = !optionalPricesEqual(
+        normalizedPrice,
+        existing.totalPrice,
+      );
       resolvedOriginalQuantity = (!quantityChanged && !priceChanged)
           ? existing.effectiveOriginalQuantity
           : quantity;
@@ -122,6 +126,10 @@ class FoodItem {
       );
     }
 
+    final resolvedBarcode = barcode != null
+        ? normalizeBarcode(barcode)
+        : existing?.barcode;
+
     return FoodItem(
       id: existing?.id ?? '',
       name: cleanedName,
@@ -131,6 +139,7 @@ class FoodItem {
       originalQuantity: resolvedOriginalQuantity,
       totalPrice: normalizedPrice,
       expiryDate: normalizeDateOnly(expiryDate),
+      barcode: resolvedBarcode,
     );
   }
 
@@ -176,8 +185,9 @@ class FoodItem {
     final normCategory = normalizeCategory(category);
     final normLocation = normalizeStorageLocation(storageLocation);
     final dayKey = expiryDayKey(expiryDate);
-    final priceMode =
-        normalizeOptionalPrice(totalPrice) != null ? 'priced' : 'unpriced';
+    final priceMode = normalizeOptionalPrice(totalPrice) != null
+        ? 'priced'
+        : 'unpriced';
     return '$normName\x00$normCategory\x00$normLocation\x00$dayKey\x00$priceMode';
   }
 
@@ -234,6 +244,7 @@ class FoodItem {
     required int addedQuantity,
     required double? addedValue,
     required DateTime expiryDate,
+    String? barcode,
   }) {
     if (addedQuantity < 1) {
       throw ArgumentError.value(
@@ -249,7 +260,9 @@ class FoodItem {
 
     final double? mergedTotalPrice;
     if (existingRemainingValue != null && normalizedAddedValue != null) {
-      mergedTotalPrice = roundPrice(existingRemainingValue + normalizedAddedValue);
+      mergedTotalPrice = roundPrice(
+        existingRemainingValue + normalizedAddedValue,
+      );
     } else if (existingRemainingValue == null && normalizedAddedValue == null) {
       mergedTotalPrice = null;
     } else {
@@ -260,6 +273,8 @@ class FoodItem {
 
     final cleanedFallback = cleanDisplayName(fallbackName);
     final cleanedExisting = cleanDisplayName(existing.name);
+    final resolvedBarcode = normalizeBarcode(barcode) ?? existing.barcode;
+
     return FoodItem(
       id: existing.id,
       name: cleanedExisting.isNotEmpty ? cleanedExisting : cleanedFallback,
@@ -269,6 +284,7 @@ class FoodItem {
       originalQuantity: mergedQuantity,
       totalPrice: mergedTotalPrice,
       expiryDate: normalizeDateOnly(expiryDate),
+      barcode: resolvedBarcode,
     );
   }
 
@@ -310,9 +326,13 @@ class FoodItem {
     final rawOriginalQuantity = (data['originalQuantity'] as num?)?.toInt();
     final parsedOriginalQuantity =
         (rawOriginalQuantity != null && rawOriginalQuantity >= parsedQuantity)
-            ? rawOriginalQuantity
-            : null;
+        ? rawOriginalQuantity
+        : null;
     final rawTotalPrice = (data['totalPrice'] as num?)?.toDouble();
+    final rawBarcode = data['barcode'];
+    final parsedBarcode = rawBarcode is String
+        ? normalizeBarcode(rawBarcode)
+        : null;
 
     return FoodItem(
       id: id,
@@ -323,6 +343,7 @@ class FoodItem {
       originalQuantity: parsedOriginalQuantity,
       totalPrice: rawTotalPrice,
       expiryDate: expiry,
+      barcode: parsedBarcode,
     );
   }
 
@@ -335,6 +356,7 @@ class FoodItem {
       'originalQuantity': effectiveOriginalQuantity,
       'totalPrice': totalPrice,
       'expiryDate': Timestamp.fromDate(expiryDate),
+      if (barcode != null && barcode!.isNotEmpty) 'barcode': barcode,
     };
   }
 
@@ -357,6 +379,11 @@ class FoodItem {
 
   /// Calendar days left until expiry (negative = already expired)
   int get daysLeft => daysLeftAt();
+
+  /// Whether the item is already past its expiry date as of [referenceNow]
+  bool isExpiredAt([DateTime? referenceNow]) => daysLeftAt(referenceNow) < 0;
+
+  bool get isExpired => isExpiredAt();
 
   static ExpiryAlertLevel alertLevelForDaysLeft(int daysRemaining) {
     if (daysRemaining < 0) return ExpiryAlertLevel.expired;

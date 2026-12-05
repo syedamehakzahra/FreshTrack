@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
+
 import '../models/recipe.dart';
 
 class RecipeService {
@@ -11,10 +13,8 @@ class RecipeService {
   final http.Client _client;
   final Duration timeout;
 
-  RecipeService({
-    http.Client? client,
-    this.timeout = defaultTimeout,
-  }) : _client = client ?? http.Client();
+  RecipeService({http.Client? client, this.timeout = defaultTimeout})
+    : _client = client ?? http.Client();
 
   Future<Map<String, dynamic>> _getJsonObject(
     Uri uri,
@@ -31,7 +31,9 @@ class RecipeService {
       }
       return decoded;
     } on TimeoutException {
-      throw Exception('Request timed out. Please check your internet connection.');
+      throw Exception(
+        'Request timed out. Please check your internet connection.',
+      );
     } on FormatException {
       throw Exception('Received invalid recipe data from server.');
     } on http.ClientException catch (e) {

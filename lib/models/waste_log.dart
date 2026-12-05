@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../utils/price_formatter.dart';
 
 class WasteLog {
@@ -24,13 +25,14 @@ class WasteLog {
     this.originalQuantity,
     double? originalTotalPrice,
     double? financialValue,
-  })  : originalTotalPrice = normalizeOptionalPrice(originalTotalPrice),
-        financialValue = (financialValue != null &&
-                !financialValue.isNaN &&
-                !financialValue.isInfinite &&
-                financialValue >= 0)
-            ? roundPrice(financialValue)
-            : null;
+  }) : originalTotalPrice = normalizeOptionalPrice(originalTotalPrice),
+       financialValue =
+           (financialValue != null &&
+               !financialValue.isNaN &&
+               !financialValue.isInfinite &&
+               financialValue >= 0)
+           ? roundPrice(financialValue)
+           : null;
 
   static double? calculateProportionalValue({
     required double? totalPrice,
@@ -58,8 +60,8 @@ class WasteLog {
     final rawOriginalQuantity = (data['originalQuantity'] as num?)?.toInt();
     final parsedOriginalQuantity =
         (rawOriginalQuantity != null && rawOriginalQuantity >= 1)
-            ? rawOriginalQuantity
-            : null;
+        ? rawOriginalQuantity
+        : null;
 
     return WasteLog(
       id: id,
@@ -84,8 +86,7 @@ class WasteLog {
       'timestamp': Timestamp.fromDate(timestamp),
       if (sourceItemId != null) 'sourceItemId': sourceItemId,
       if (originalQuantity != null) 'originalQuantity': originalQuantity,
-      if (originalTotalPrice != null)
-        'originalTotalPrice': originalTotalPrice,
+      if (originalTotalPrice != null) 'originalTotalPrice': originalTotalPrice,
       if (financialValue != null) 'financialValue': financialValue,
     };
   }
