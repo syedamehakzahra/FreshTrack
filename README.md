@@ -24,7 +24,6 @@ A robust, cross-platform food inventory and expiry management mobile application
 16. [Project Setup and Installation](#16-project-setup-and-installation)
 17. [Firebase Configuration Instructions](#17-firebase-configuration-instructions)
 18. [Android Build Instructions](#18-android-build-instructions)
-19. [Team Information](#19-team-information)
 
 ---
 
@@ -416,18 +415,6 @@ build/app/outputs/flutter-apk/app-debug.apk
 ```bash
 adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```
-
----
-
-## 19. Team Information
-
-**Course:** Mobile Application Development (MAD)
-
-**Project:** FreshTrack — Smart Food Inventory & Expiry Management
-
-### Team Member IDs:
-- **SP23861**
-- **SP23865**
 
 ---
 
